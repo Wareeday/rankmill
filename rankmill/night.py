@@ -20,7 +20,8 @@ from .ranking import Index
 # serialization are unchanged by the opt-in cache. Remove this bridge if
 # default overnight search semantics or its checkpoint format changes.
 LEGACY_DEFAULT_ENGINE = "8dc33bf3be9146f76bd850cffd3427090ae084bae68114f1bac95b45de94cb81"
-LEGACY_DEFAULT_COMPANIONS = "4c94e5b9a31a612da8a38199506f01e09d1686b16034b2bf2feb5678bfdad798"
+# Rejecting conflicting judgments leaves labels unchanged for all accepted data.
+LEGACY_DEFAULT_COMPANIONS = "140342cc2d80830bb37f2d8aaf08afecfc9989749b9df760d4fc69923d854fcc"
 LEGACY_DEFAULT_EVOLVE = "57018e3aff837f1ef80189ee1ec06b9d4836dccc766ca6dbac1ea6e22af88b7b"
 
 

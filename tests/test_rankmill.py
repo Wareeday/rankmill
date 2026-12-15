@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from rankmill import Index, Recipe
+from rankmill.data import judgments
 from rankmill.experiment import compare, metrics, tune
 
 
@@ -68,6 +69,23 @@ class ExperimentTests(unittest.TestCase):
         (self.root / "qrels").mkdir()
         self.header = "query-id\tcorpus-id\tscore\n"
         (self.root / "qrels/train.tsv").write_text(self.header + "0\t0\t1\n")
+
+    def test_conflicting_judgments(self):
+        path = self.root / "qrels/train.tsv"
+        for first, second in [(1, 3), (3, 1), (0, 1), (1, 0)]:
+            with self.subTest(first=first, second=second):
+                path.write_text(
+                    self.header + f"0\t0\t{first}\n0\t1\t2\n\n0\t0\t{second}\n"
+                )
+                with self.assertRaisesRegex(ValueError, r"train\.tsv:5 .*conflicting"):
+                    judgments(path, {"0", "1"}, {"0"})
+
+    def test_identical_judgments_count_once_and_zeros_stay_excluded(self):
+        path = self.root / "qrels/test.tsv"
+        path.write_text(
+            self.header + "0\t0\t2\n0\t1\t0\n1\t0\t0\n0\t0\t2\n0\t1\t0\n"
+        )
+        self.assertEqual(judgments(path, {"0", "1"}, {"0", "1"}), {"0": {"0": 2}})
 
     def test_resume_without_test_labels(self):
         tune(self.root, self.run, 2, 42)

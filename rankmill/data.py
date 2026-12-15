@@ -49,12 +49,21 @@ def read_rows(path):
 
 def judgments(path, docs, queries):
     labels = {}
+    seen = {}
     with path.open(encoding="utf-8-sig") as stream:
-        for row in csv.DictReader(stream, delimiter="\t"):
+        rows = csv.DictReader(stream, delimiter="\t")
+        for row in rows:
             q, d = row["query-id"], row["corpus-id"]
             grade = int(row["score"])
             if q not in queries or d not in docs or grade < 0:
                 raise ValueError(f"invalid judgment {q}, {d} in {path}")
+            previous = seen.setdefault((q, d), grade)
+            if previous != grade:
+                # DictReader.line_num can lag behind when it skips blank lines.
+                raise ValueError(
+                    f"{path}:{rows.reader.line_num} conflicting judgments for "
+                    f"{q}, {d}: {previous} and {grade}"
+                )
             if grade:
                 labels.setdefault(q, {})[d] = grade
     if not labels:
