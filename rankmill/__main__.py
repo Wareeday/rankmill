@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 import unicodedata
 
-from .data import check_input_unicode, download, read_rows
+from .data import check_input_unicode, download, read_rows, summarize
 from .experiment import compare, tune
 from .formulas import CHOICES, compile_score
 from .ranking import Index, Recipe, tokens
@@ -147,6 +147,23 @@ def _load_search_results(
     return docs, index.top(index.prepare(query), recipe, k=limit)
 
 
+def _print_dataset_summary(folder: Path, stream=None) -> None:
+    """One scannable line so a new user can confirm which dataset loaded.
+
+    Goes to stderr when stdout must stay machine readable (--jsonl).
+    A broken dataset is left to the command's own, clearer error.
+    """
+    try:
+        counts = summarize(folder)
+    except (OSError, ValueError):
+        return
+    print(
+        f"dataset: {counts['documents']} documents, {counts['queries']} queries, "
+        f"{counts['train_qrels']} train qrels, {counts['test_qrels']} test qrels",
+        file=stream or sys.stdout,
+    )
+
+
 def _no_match_message(docs: dict, query: str) -> str:
     label = "document" if len(docs) == 1 else "documents"
     if not query.strip():
@@ -167,6 +184,7 @@ def _search_jsonl(folder: Path, out: Path, query: str, limit: int = 10) -> None:
     if not matches:
         # Keep stdout valid JSONL.
         print(_no_match_message(docs, query), file=sys.stderr)
+
     for rank, key in enumerate(matches, 1):
         doc = docs[key]
         record = {
@@ -292,6 +310,7 @@ def main():
                 raise ValueError(f"no overnight progress snapshot at {snapshot}") from None
             print(json.dumps(data, indent=2))
         elif args.command == "tune":
+            _print_dataset_summary(args.data, stream=sys.stderr)
             from .split_check import check_split
             from .tune_lock import tune_lock
 
@@ -333,6 +352,7 @@ def main():
                 f"{stats['test_judgments']} test positive judgments."
             )
         else:
+            _print_dataset_summary(args.data, stream=sys.stderr)
             if args.jsonl:
                 _search_jsonl(args.data, args.out, args.query, args.limit)
             else:
