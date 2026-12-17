@@ -6,9 +6,10 @@ import tempfile
 import unittest
 import warnings
 from pathlib import Path
+from unittest import mock
 
 from rankmill import Index, Recipe
-from rankmill.experiment import compare, metrics, search, tune
+from rankmill.experiment import compare, engine_id, metrics, search, tune
 
 
 class RankingTests(unittest.TestCase):
@@ -18,6 +19,20 @@ class RankingTests(unittest.TestCase):
         self.assertEqual(index.search("red", Recipe(title=3), k=1), ["b"])
         self.assertEqual(index.search("blue"), [])
         self.assertEqual(index.search("red", k=0), [])
+
+    def test_engine_id_changes_when_data_py_changes(self):
+        # data.py decides how rows and judgments are parsed, so a resumed
+        # tune run must see a different engine ID after editing it.
+        real_read = Path.read_bytes
+
+        def fake_read(path):
+            if path.name == "data.py":
+                return b"changed parsing rules"
+            return real_read(path)
+
+        with mock.patch.object(Path, "read_bytes", fake_read):
+            changed = engine_id()
+        self.assertNotEqual(changed, engine_id())
 
     def test_empty_index_search_is_quiet(self):
         # Index is public API: an empty one must not leak numpy

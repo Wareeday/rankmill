@@ -46,7 +46,9 @@ def save(path, data):
 
 
 def engine_id():
-    files = ("ranking.py", "strategy.py", "experiment.py")
+    # data.py decides how corpus rows and qrels are parsed, so a change
+    # there can change the training labels: old runs must not resume.
+    files = ("ranking.py", "strategy.py", "experiment.py", "data.py")
     digest = hashlib.sha256()
     for name in files:
         digest.update(Path(__file__).with_name(name).read_bytes())
