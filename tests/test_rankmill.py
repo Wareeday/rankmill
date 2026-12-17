@@ -138,6 +138,46 @@ class ExperimentTests(unittest.TestCase):
         compare(self.root, self.run)
         self.assertIn("&lt;script&gt;blue", (self.run / "report.html").read_text())
 
+    def test_dataset_summary_counts(self):
+        from rankmill.data import summarize
+
+        self.assertEqual(
+            summarize(self.root),
+            {"documents": 2, "queries": 2, "train_qrels": 1, "test_qrels": 0},
+        )
+
+    def test_cli_prints_dataset_summary(self):
+        import subprocess
+        import sys
+
+        tune(self.root, self.run, 1, 42)
+        expected = "dataset: 2 documents, 2 queries, 1 train qrels, 0 test qrels"
+        result = subprocess.run(
+            [sys.executable, "-m", "rankmill", "search",
+             str(self.root), "red", "--out", str(self.run)],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # The summary is on stderr in every mode: stdout stays result-only.
+        self.assertIn(expected, result.stderr)
+        self.assertNotIn("dataset:", result.stdout)
+        jsonl = subprocess.run(
+            [sys.executable, "-m", "rankmill", "search",
+             str(self.root), "red", "--out", str(self.run), "--jsonl"],
+            capture_output=True, text=True,
+        )
+        self.assertIn(expected, jsonl.stderr)
+        self.assertNotIn("dataset:", jsonl.stdout)
+        for line in jsonl.stdout.splitlines():
+            json.loads(line)
+        tuned = subprocess.run(
+            [sys.executable, "-m", "rankmill", "tune", str(self.root),
+             "--out", str(self.root / "run2"), "--trials", "1", "--seed", "42"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(tuned.returncode, 0, tuned.stderr)
+        self.assertIn(expected, tuned.stderr)
+
     def test_search_reports_no_results(self):
         tune(self.root, self.run, 1, 42)
 
