@@ -2,9 +2,10 @@ import argparse
 from importlib import metadata
 import json
 from pathlib import Path
+import sys
 import unicodedata
 
-from .data import download, read_rows
+from .data import download, read_rows, summarize
 from .experiment import compare, tune
 from .ranking import Index, Recipe, tokens
 
@@ -45,6 +46,23 @@ def _load_search_results(folder: Path, out: Path, query: str) -> tuple[dict, lis
     docs = read_rows(folder / "corpus.jsonl")
     index = Index(docs)
     return docs, index.top(index.prepare(query), recipe)
+
+
+def _print_dataset_summary(folder: Path, stream=None) -> None:
+    """One scannable line so a new user can confirm which dataset loaded.
+
+    Goes to stderr when stdout must stay machine readable (--jsonl).
+    A broken dataset is left to the command's own, clearer error.
+    """
+    try:
+        counts = summarize(folder)
+    except (OSError, ValueError):
+        return
+    print(
+        f"dataset: {counts['documents']} documents, {counts['queries']} queries, "
+        f"{counts['train_qrels']} train qrels, {counts['test_qrels']} test qrels",
+        file=stream or sys.stdout,
+    )
 
 
 def _search_jsonl(folder: Path, out: Path, query: str) -> None:
@@ -165,6 +183,7 @@ def main():
             if args.redact_queries:
                 _render_redacted_report(args.out)
         elif args.command == "tune":
+            _print_dataset_summary(args.data, stream=sys.stderr)
             if args.min_baseline_recall:
                 from .recall_tune import tune_recall
 
@@ -179,6 +198,7 @@ def main():
             if args.redact_queries:
                 _render_redacted_report(args.out)
         else:
+            _print_dataset_summary(args.data, stream=sys.stderr)
             if args.jsonl:
                 _search_jsonl(args.data, args.out, args.query)
             else:

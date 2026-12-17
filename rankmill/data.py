@@ -61,6 +61,22 @@ def read_rows(path):
     return rows
 
 
+def summarize(folder: Path) -> dict:
+    """Counts of a loaded dataset: documents, queries and qrels per split."""
+    counts = {
+        "documents": len(read_rows(folder / "corpus.jsonl")),
+        "queries": len(read_rows(folder / "queries.jsonl")),
+    }
+    for split in ("train", "test"):
+        path = folder / "qrels" / f"{split}.tsv"
+        rows = 0
+        if path.exists():
+            with path.open(encoding="utf-8-sig") as stream:
+                rows = sum(1 for row in csv.DictReader(stream, delimiter="\t") if row.get("query-id"))
+        counts[f"{split}_qrels"] = rows
+    return counts
+
+
 def judgments(path, docs, queries):
     labels = {}
     with path.open(encoding="utf-8-sig") as stream:
