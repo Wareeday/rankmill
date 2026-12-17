@@ -79,6 +79,15 @@ class RankingTests(unittest.TestCase):
         self.assertAlmostEqual(score, 1.0)
         self.assertEqual(recall, 1)
 
+    def test_metrics_recall_ignores_zero_grade_judgments(self):
+        # d2 was judged and found not relevant: it is not a document the
+        # ranking failed to find, so a perfect ranking has recall 1.0.
+        ndcg, recall = metrics(["d1"], {"d1": 1, "d2": 0})
+        self.assertEqual(ndcg, 1.0)
+        self.assertEqual(recall, 1.0)
+        # All zero grades stay the special case: both scores are 0.
+        self.assertEqual(metrics(["d1"], {"d1": 0, "d2": 0}), (0.0, 0.0))
+
     def test_metrics_use_graded_relevance_at_rank_ten(self):
         labels = {"low": 1, "high": 3}
         fillers = [f"unjudged-{i}" for i in range(9)]

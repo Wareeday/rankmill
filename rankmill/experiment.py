@@ -27,10 +27,13 @@ def metrics(ranked, labels):
     def dcg(values):
         return sum(v / math.log2(i + 2) for i, v in enumerate(values))
 
+    # A grade of 0 means judged and not relevant: it must not dilute
+    # recall, which counts how many relevant documents were found.
+    relevant = sum(1 for grade in labels.values() if grade > 0)
     ideal_dcg = dcg(ideal)
-    if not labels or ideal_dcg == 0:
+    if not relevant or ideal_dcg == 0:
         return 0.0, 0.0
-    return dcg(gains) / ideal_dcg, sum(g > 0 for g in gains) / len(labels)
+    return dcg(gains) / ideal_dcg, sum(g > 0 for g in gains) / relevant
 
 
 def evaluate(index, features, labels, recipe):
