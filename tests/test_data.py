@@ -79,6 +79,17 @@ class ReadRowsTests(unittest.TestCase):
                 self.assertIn(f"{path}:2", message)
                 self.assertNotIn(secret, message)
 
+    def test_duplicate_json_keys_name_the_file_line_and_key(self):
+        for key, line in (
+            ("_id", '{"_id":"old","_id":"new","text":"cat"}'),
+            ("text", '{"_id":"new","text":"cat","text":"dog"}'),
+        ):
+            with self.subTest(key=key):
+                path = self._write_jsonl("duplicate_key.jsonl", [self.valid_first, line])
+                with self.assertRaises(ValueError) as caught:
+                    read_rows(path)
+                self.assertIn(f"{path}:2 duplicate JSON key {key!r}", str(caught.exception))
+
     def test_non_string_or_int_ids_rejected(self):
         for bad in ("null", "[1, 2]", "1.5", "true", "{\"a\": 1}"):
             with self.subTest(bad=bad):
