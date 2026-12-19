@@ -1,4 +1,5 @@
 import argparse
+from dataclasses import fields
 from importlib import metadata
 import json
 from pathlib import Path
@@ -63,7 +64,35 @@ def _load_search_results(
         best = json.loads(history_path.read_text(encoding="utf-8"))["best"]
         recipe = compile_score(tuple(best[field] for field in CHOICES))
     elif recipe_path.exists():
-        recipe = Recipe(**json.loads(recipe_path.read_text(encoding="utf-8")))
+        try:
+            recipe_data = json.loads(recipe_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            raise ValueError(
+                f"invalid recipe file {recipe_path}: {error.msg} "
+                f"(line {error.lineno}, column {error.colno})"
+            ) from None
+        if not isinstance(recipe_data, dict):
+            raise ValueError(
+                f"invalid recipe file {recipe_path}: expected a JSON object, "
+                f"got {type(recipe_data).__name__}"
+            )
+
+        required = {field.name for field in fields(Recipe)}
+        supplied = set(recipe_data)
+        unknown = sorted(supplied - required)
+        missing = sorted(required - supplied)
+        problems = []
+        if unknown:
+            problems.append(f"unknown field(s): {', '.join(unknown)}")
+        if missing:
+            problems.append(f"missing required field(s): {', '.join(missing)}")
+        if problems:
+            raise ValueError(f"invalid recipe file {recipe_path}: {'; '.join(problems)}")
+
+        try:
+            recipe = Recipe(**recipe_data)
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"invalid recipe file {recipe_path}: {error}") from None
     else:
         raise ValueError(f"no tuned recipe in {out}. Run rankmill tune or rankmill overnight "
                          "first, or check --out.")

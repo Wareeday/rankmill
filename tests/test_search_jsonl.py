@@ -85,9 +85,41 @@ class SearchJsonlTests(unittest.TestCase):
         self.assertIn("rankmill overnight", error)
         self.assertIn("--out", error)
 
+    def test_search_rejects_non_object_recipe(self):
+        for raw in ("[]", "null", "1", '"recipe"'):
+            with self.subTest(raw=raw):
+                (self.out / "recipe.json").write_text(raw, encoding="utf-8")
+                error = self._search_error(self.out)
+                self.assertIn("recipe.json", error)
+                self.assertIn("expected a JSON object", error)
+
+    def test_search_rejects_unknown_recipe_fields(self):
+        recipe = {
+            "k1": 1.2,
+            "b": 0.75,
+            "title": 1.0,
+            "rarity": 1.0,
+            "coverage": 0.0,
+            "unknown": 1,
+        }
+        (self.out / "recipe.json").write_text(json.dumps(recipe), encoding="utf-8")
+        error = self._search_error(self.out)
+        self.assertIn("recipe.json", error)
+        self.assertIn("unknown field(s): unknown", error)
+
+    def test_search_rejects_missing_recipe_fields(self):
+        (self.out / "recipe.json").write_text("{}", encoding="utf-8")
+        error = self._search_error(self.out)
+        self.assertIn("recipe.json", error)
+        self.assertIn("missing required field(s)", error)
+        for field in ("k1", "b", "title", "rarity", "coverage"):
+            self.assertIn(field, error)
+
     def test_search_preserves_a_malformed_recipe_error(self):
         (self.out / "recipe.json").write_text("{", encoding="utf-8")
-        self.assertIn("Expecting property name", self._search_error(self.out))
+        error = self._search_error(self.out)
+        self.assertIn("recipe.json", error)
+        self.assertIn("Expecting property name", error)
 
     def test_jsonl_emits_rank_id_and_title_preserving_unicode_and_tabs(self):
         output = self._run_cli("search", str(self.data), "espresso", "--out", str(self.out), "--jsonl")
