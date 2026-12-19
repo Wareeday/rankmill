@@ -8,7 +8,7 @@ from time import monotonic
 
 import numpy as np
 
-from .data import fingerprint, holdout_fingerprint, judgments, read_rows
+from .data import fingerprint, holdout_fingerprint, judgments, judgments_with_ids, read_rows
 from .ranking import Index, Recipe
 from .strategy import propose
 
@@ -123,9 +123,9 @@ def compare(folder, out, *, redact_queries=False):
 def compare_run(folder, out, run, selected, *, redact_queries=False):
     docs = read_rows(folder / "corpus.jsonl")
     queries = read_rows(folder / "queries.jsonl")
-    train = judgments(folder / "qrels/train.tsv", docs, queries)
-    test = judgments(folder / "qrels/test.tsv", docs, queries)
-    if set(train).intersection(test):
+    _, train_ids = judgments_with_ids(folder / "qrels/train.tsv", docs, queries)
+    test, test_ids = judgments_with_ids(folder / "qrels/test.tsv", docs, queries)
+    if not train_ids.isdisjoint(test_ids):
         raise ValueError("overlapping train and test query IDs")
     index = Index(docs)
     features = {q: index.prepare(queries[q]["text"]) for q in test}

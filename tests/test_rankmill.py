@@ -157,6 +157,28 @@ class ExperimentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             tune(self.root, self.run, 8, 9)
 
+    def test_overlap_includes_zero_grade_queries_on_either_side(self):
+        for split, train, test in [
+            ("train", "0\t0\t1\n1\t0\t0\n", "1\t1\t1\n"),
+            ("test", "0\t0\t1\n", "1\t1\t1\n0\t1\t0\n"),
+        ]:
+            with self.subTest(split=split):
+                (self.root / "qrels/train.tsv").write_text(self.header + train)
+                (self.root / "qrels/test.tsv").write_text(self.header + test)
+                out = self.root / split
+                tune(self.root, out, 1, 42)
+                with self.assertRaisesRegex(ValueError, "overlapping train and test query IDs"):
+                    compare(self.root, out)
+
+    def test_disjoint_zero_grade_query_is_not_scored(self):
+        with (self.root / "queries.jsonl").open("a") as stream:
+            stream.write('\n{"_id": "2", "text": "green"}\n')
+        (self.root / "qrels/test.tsv").write_text(self.header + "1\t1\t1\n2\t0\t0\n")
+        tune(self.root, self.run, 1, 42)
+        compare(self.root, self.run)
+        report = json.loads((self.run / "test.json").read_text())
+        self.assertEqual([row["id"] for row in report["results"]], ["1"])
+
     def test_holdout_and_escaping(self):
         tune(self.root, self.run, 1, 42)
         test = self.root / "qrels/test.tsv"

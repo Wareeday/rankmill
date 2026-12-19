@@ -82,6 +82,12 @@ def read_rows(path):
 
 
 def judgments(path, docs, queries):
+    labels, _ = judgments_with_ids(path, docs, queries)
+    return labels
+
+
+def judgments_with_ids(path, docs, queries):
+    """Return positive labels and all query IDs, including zero-only queries."""
     labels = {}
     seen = {}
     with _open_dataset(path) as stream:
@@ -133,7 +139,7 @@ def judgments(path, docs, queries):
                 labels.setdefault(q, {})[d] = grade
     if not labels:
         raise ValueError(f"no positive judgments in {path}")
-    return labels
+    return labels, {q for q, _ in seen}
 
 
 def _fingerprint(folder, names):
