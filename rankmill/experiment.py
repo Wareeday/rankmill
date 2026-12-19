@@ -21,8 +21,15 @@ def metrics(ranked, labels):
     A query with no positive labels (no judgments, or every grade 0)
     returns (0.0, 0.0) instead of raising ZeroDivisionError: there is no
     ranking signal to measure, and one such query must not kill a whole
-    evaluation.
+    evaluation. Relevance grades must be finite and nonnegative.
     """
+    for doc_id, grade in labels.items():
+        if not math.isfinite(grade) or grade < 0:
+            raise ValueError(
+                f"invalid relevance grade for document {doc_id!r}: {grade!r}; "
+                "expected a finite, nonnegative grade"
+            )
+
     seen = set()
     gains = []
     for doc_id in ranked[:10]:

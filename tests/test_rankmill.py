@@ -81,6 +81,14 @@ class RankingTests(unittest.TestCase):
         self.assertEqual(metrics([], {"a": 1}), (0, 0))
         self.assertEqual(metrics(["a", "b"], {"a": 2, "b": 1}), (1, 1))
 
+    def test_metrics_reject_invalid_relevance_grades(self):
+        for grade in (-2, float("nan"), float("inf"), -float("inf")):
+            with self.subTest(grade=grade):
+                with self.assertRaisesRegex(
+                    ValueError, rf"'unranked': {grade!r}"
+                ):
+                    metrics(["a"], {"a": 1, "unranked": grade})
+
     def test_metrics_without_positive_labels_is_zero(self):
         # No judgments, or every grade 0: no ranking signal, no crash.
         self.assertEqual(metrics(["a"], {}), (0.0, 0.0))
