@@ -1,0 +1,11 @@
+name: engine-digest
+on: push
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -c "import hashlib; from pathlib import Path; from rankmill.experiment import engine_id; d=hashlib.sha256(engine_id().encode()); [d.update(Path(p).read_bytes()) for p in ('rankmill/night.py','rankmill/formulas.py','rankmill/data.py')]; print('BEST_PY_ENGINE='+d.hexdigest())"
