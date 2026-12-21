@@ -11,6 +11,7 @@ from statistics import fmean
 from time import monotonic
 
 from ._night_compat import (
+    BEST_PY_ENGINE,
     BOUNDED_CACHE_ENGINE,
     LEGACY_DEFAULT_ENGINE,
     PRE_PROGRESS_ENGINE,
@@ -18,7 +19,7 @@ from ._night_compat import (
     TUNE_FALLBACK_ENGINE,
 )
 from .data import fingerprint, judgments, read_rows
-from .experiment import compare_run, engine_id, evaluate, save
+from .experiment import compare_run, engine_id, evaluate, save, save_text
 from .formulas import CHOICES, compile_score, propose, remaining, source
 from .ranking import Index
 
@@ -98,9 +99,9 @@ def checkpoint(db, folder, seed, *, low_memory=False):
             saved == {**meta, "engine": BOUNDED_CACHE_ENGINE}
             or (not low_memory and saved == {**meta, "engine": LEGACY_DEFAULT_ENGINE})
         )
-        same_search = (
-            meta["engine"] == PROGRESS_ENGINE
-            and saved == {**meta, "engine": PRE_PROGRESS_ENGINE}
+        same_search = meta["engine"] == BEST_PY_ENGINE and saved in (
+            {**meta, "engine": PRE_PROGRESS_ENGINE},
+            {**meta, "engine": PROGRESS_ENGINE},
         )
         if saved != meta and not compatible and not same_search:
             raise ValueError(
@@ -230,9 +231,7 @@ def overnight(folder, out, hours, limit, seed, *, low_memory=False, redact_queri
             run["best"] = leader["recipe"]
             run["source"] = source(genome(leader))
             save(out / "history.json", run)
-            temp = out / "best.py.tmp"
-            temp.write_text(run["source"], encoding="utf-8")
-            temp.replace(out / "best.py")
+            save_text(out / "best.py", run["source"])
             print(
                 f"Selected trial {leader['trial']} of {len(run['trials'])}: {out / 'best.py'}"
             )
