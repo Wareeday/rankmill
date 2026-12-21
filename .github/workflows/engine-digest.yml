@@ -8,4 +8,4 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -c "import hashlib; from pathlib import Path; from rankmill.experiment import engine_id; d=hashlib.sha256(engine_id().encode()); [d.update(Path(p).read_bytes()) for p in ('rankmill/night.py','rankmill/formulas.py','rankmill/data.py')]; print('BEST_PY_ENGINE='+d.hexdigest())"
+      - run: python -c "import hashlib; from pathlib import Path; e=hashlib.sha256(); [e.update(Path('rankmill/'+n).read_bytes()) for n in ('ranking.py','strategy.py','experiment.py')]; d=hashlib.sha256(e.hexdigest().encode()); [d.update(Path(p).read_bytes()) for p in ('rankmill/night.py','rankmill/formulas.py','rankmill/data.py')]; print('BEST_PY_ENGINE='+d.hexdigest())"
