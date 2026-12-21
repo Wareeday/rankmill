@@ -74,7 +74,7 @@ def _open_temp(directory, name):
     raise FileExistsError(f"{directory}: could not create a temporary file for {name}")
 
 
-def save(path, data):
+def save_text(path, text):
     if path.is_symlink():
         raise ValueError(f"{path}: refusing to save through a symlink")
     mode = stat.S_IMODE(path.stat().st_mode) if path.exists() else None
@@ -83,10 +83,16 @@ def save(path, data):
         with os.fdopen(fd, "w", encoding="utf-8") as stream:
             if mode is not None:
                 os.chmod(temp, mode)
-            stream.write(json.dumps(data, indent=2) + "\n")
+            stream.write(text)
         temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
+
+
+def save(path, data):
+    if path.is_symlink():
+        raise ValueError(f"{path}: refusing to save through a symlink")
+    save_text(path, json.dumps(data, indent=2) + "\n")
 
 
 def engine_id():
