@@ -98,9 +98,7 @@ def _load_history_best(history_path: Path) -> dict:
     return best
 
 
-def _load_search_results(
-    folder: Path, out: Path, query: str, limit: int = 10
-) -> tuple[dict, list[str]]:
+def _load_search_index(folder: Path, out: Path) -> tuple[dict, Index, object]:
     history_path = out / "history.json"
     recipe_path = out / "recipe.json"
     if history_path.exists():
@@ -143,7 +141,13 @@ def _load_search_results(
         raise ValueError(f"no tuned recipe in {out}. Run rankmill tune or rankmill overnight "
                          "first, or check --out.")
     docs = read_rows(folder / "corpus.jsonl")
-    index = Index(docs)
+    return docs, Index(docs), recipe
+
+
+def _load_search_results(
+    folder: Path, out: Path, query: str, limit: int = 10
+) -> tuple[dict, list[str]]:
+    docs, index, recipe = _load_search_index(folder, out)
     return docs, index.top(index.prepare(query), recipe, k=limit)
 
 
@@ -160,6 +164,44 @@ def _no_match_message(docs: dict, query: str) -> str:
         f"No matching documents for query {_format_query(query)} "
         f"(searched {len(docs)} {label})."
     )
+
+
+def _read_batch_queries(queries_file: Path) -> list[str]:
+    text = queries_file.read_text(encoding="utf-8-sig")
+    queries = [line.strip() for line in text.splitlines() if line.strip()]
+    if not queries:
+        raise ValueError(f"no queries found in {queries_file}")
+    return queries
+
+
+def _search_batch(
+    folder: Path, out: Path, queries_file: Path, limit: int = 10, *, as_jsonl: bool = False
+) -> None:
+    queries = _read_batch_queries(queries_file)
+    docs, index, recipe = _load_search_index(folder, out)
+    for idx, query in enumerate(queries):
+        matches = index.top(index.prepare(query), recipe, k=limit)
+        if as_jsonl:
+            results = [
+                {
+                    "rank": rank,
+                    "id": key,
+                    "title": docs[key].get("title") or docs[key]["text"][:120],
+                }
+                for rank, key in enumerate(matches, 1)
+            ]
+            print(json.dumps({"query": query, "results": results}, ensure_ascii=False))
+            continue
+        if idx > 0:
+            print()
+        print(f"Query: {_format_query(query)}")
+        if not matches:
+            print(_no_match_message(docs, query))
+            continue
+        for key in matches:
+            doc = docs[key]
+            title = doc.get("title") or doc["text"][:120]
+            print(key.translate(_TEXT_FIELD_ESCAPES), title.translate(_TEXT_FIELD_ESCAPES), sep="\t")
 
 
 def _search_jsonl(folder: Path, out: Path, query: str, limit: int = 10) -> None:
@@ -249,11 +291,16 @@ def main():
                 help="replace query text and IDs with opaque row numbers in report.html",
             )
         if command == "search":
-            p.add_argument("query")
+            p.add_argument("query", nargs="?")
+            p.add_argument(
+                "--queries-file",
+                type=Path,
+                help="path to a newline-delimited file of queries to search in batch",
+            )
             p.add_argument(
                 "--jsonl",
                 action="store_true",
-                help="emit one JSON object per result with rank, id, and title",
+                help="emit one JSON object per result (or per query with --queries-file)",
             )
             p.add_argument(
                 "--limit", type=_positive_int, default=10,
@@ -329,10 +376,17 @@ def main():
                 f"{stats['test_judgments']} test positive judgments."
             )
         else:
-            if args.jsonl:
-                _search_jsonl(args.data, args.out, args.query, args.limit)
+            if args.queries_file is not None and args.query is not None:
+                raise ValueError("pass either a single query or --queries-file, not both")
+            if args.queries_file is not None:
+                _search_batch(args.data, args.out, args.queries_file, args.limit, as_jsonl=args.jsonl)
+            elif args.query is not None:
+                if args.jsonl:
+                    _search_jsonl(args.data, args.out, args.query, args.limit)
+                else:
+                    _search_text(args.data, args.out, args.query, args.limit)
             else:
-                _search_text(args.data, args.out, args.query, args.limit)
+                raise ValueError("search requires a query or --queries-file")
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
 
