@@ -76,6 +76,8 @@ class Index:
                     f"document {doc_id!r}: 'text' must be a string, "
                     f"got {type(text).__name__}"
                 )
+            if str.isspace(text):
+                raise ValueError(f"document {doc_id!r}: 'text' must not be all whitespace")
             heading = doc.get("title", "")
             if not isinstance(heading, str):
                 raise ValueError(
