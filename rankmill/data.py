@@ -28,9 +28,12 @@ def download(folder: Path):
     folder.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=folder.parent) as tmp:
         archive = Path(tmp) / "scifact.zip"
-        with urlopen(URL, timeout=60) as response:
-            archive.write_bytes(response.read())
-        if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
+        digest = hashlib.sha256()
+        with urlopen(URL, timeout=60) as response, archive.open("wb") as out:
+            for chunk in iter(lambda: response.read(64 * 1024), b""):
+                out.write(chunk)
+                digest.update(chunk)
+        if digest.hexdigest() != SHA256:
             raise ValueError("SciFact checksum mismatch")
         with ZipFile(archive) as source:
             for name in FILES:
