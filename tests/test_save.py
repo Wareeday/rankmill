@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from rankmill.experiment import save
+from rankmill.experiment import save, save_text
 
 
 class SaveTests(unittest.TestCase):
@@ -96,6 +96,35 @@ class SaveTests(unittest.TestCase):
                 json.loads((root / "new.json").read_text(encoding="utf-8")),
                 {"a": 1},
             )
+
+
+    def test_save_text_rejects_symlink_without_modifying_target(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "target.py"
+            target.write_text("old = True\n", encoding="utf-8")
+            link = root / "best.py"
+            link.symlink_to(target)
+
+            with self.assertRaisesRegex(ValueError, r"best\.py.*symlink"):
+                save_text(link, "new = True\n")
+
+            self.assertTrue(link.is_symlink())
+            self.assertEqual(target.read_text(encoding="utf-8"), "old = True\n")
+
+    def test_save_text_ignores_symlinked_fixed_temp_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "target.py"
+            target.write_text("old = True\n", encoding="utf-8")
+            (root / "best.py.tmp").symlink_to(target)
+
+            save_text(root / "best.py", "new = True\n")
+
+            self.assertEqual(
+                (root / "best.py").read_text(encoding="utf-8"), "new = True\n"
+            )
+            self.assertEqual(target.read_text(encoding="utf-8"), "old = True\n")
 
 
 if __name__ == "__main__":
