@@ -27,6 +27,27 @@ class InputValidationTests(unittest.TestCase):
                 self.assertIn("doc-7", message)
                 self.assertIn("text", message)
 
+    def test_whitespace_only_text_names_the_document(self):
+        for text in (" ", "\t\n", "\u00a0\u2003"):
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError) as caught:
+                    Index({"doc-4": {"title": "Maps", "text": text}})
+                self.assertIn("doc-4", str(caught.exception))
+                self.assertIn("text", str(caught.exception))
+
+    def test_validate_text_by_value_for_string_subclasses(self):
+        class Body(str):
+            def isspace(self):
+                return not super().isspace()
+
+        self.assertEqual(Index({"d": {"text": Body("blue")}}).search("blue"), ["d"])
+        with self.assertRaisesRegex(ValueError, "doc-5.*text"):
+            Index({"doc-5": {"text": Body(" ")}})
+
+    def test_whitespace_around_searchable_text_is_valid(self):
+        index = Index({"doc-2": {"text": "  red\t\n"}})
+        self.assertEqual(index.search("red"), ["doc-2"])
+
     def test_non_string_title_names_document_and_field(self):
         for bad in (None, 123, b"cat"):
             with self.subTest(value=bad):
