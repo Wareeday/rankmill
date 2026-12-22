@@ -1,6 +1,8 @@
 import contextlib
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -120,6 +122,43 @@ class SearchJsonlTests(unittest.TestCase):
         error = self._search_error(self.out)
         self.assertIn("recipe.json", error)
         self.assertIn("Expecting property name", error)
+
+    def test_search_exits_quietly_when_stdout_pipe_has_no_reader(self):
+        for flags in ([], ["--jsonl"]):
+            with self.subTest(flags=flags):
+                reader, writer = os.pipe()
+                os.close(reader)
+                try:
+                    result = subprocess.run(
+                        [
+                            sys.executable, "-X", "utf8", "-m", "rankmill", "search",
+                            str(self.data), "espresso", "--out", str(self.out), *flags,
+                        ],
+                        stdout=writer,
+                        stderr=subprocess.PIPE,
+                        timeout=15,
+                    )
+                finally:
+                    os.close(writer)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, b"")
+
+    def test_search_still_reports_unrelated_output_errors(self):
+        class FailingOutput(io.StringIO):
+            def write(self, text):
+                raise OSError("output device unavailable")
+
+        stderr = io.StringIO()
+        args = ["rankmill", "search", str(self.data), "espresso", "--out", str(self.out)]
+        with (
+            patch.object(sys, "argv", args),
+            contextlib.redirect_stdout(FailingOutput()),
+            contextlib.redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as caught,
+        ):
+            main()
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("output device unavailable", stderr.getvalue())
 
     def test_jsonl_emits_rank_id_and_title_preserving_unicode_and_tabs(self):
         output = self._run_cli("search", str(self.data), "espresso", "--out", str(self.out), "--jsonl")

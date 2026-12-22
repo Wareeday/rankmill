@@ -249,16 +249,18 @@ class ExperimentTests(unittest.TestCase):
                 self.assertIn("--limit", result.stderr)
 
     def test_search_reports_no_results(self):
-        # Covers the CLI search path (rankmill.__main__), the only one
-        # left: the duplicate experiment.search was removed in #57.
-        from rankmill.__main__ import _search_text
+        import sys
+        from unittest.mock import patch
+
+        from rankmill.__main__ import main
 
         tune(self.root, self.run, 1, 42)
 
         def run_search(query):
             out = io.StringIO()
-            with contextlib.redirect_stdout(out):
-                _search_text(self.root, self.run, query)
+            args = ["rankmill", "search", str(self.root), query, "--out", str(self.run)]
+            with patch.object(sys, "argv", args), contextlib.redirect_stdout(out):
+                main()
             return out.getvalue()
 
         self.assertIn("No matching documents for query", run_search("green"))

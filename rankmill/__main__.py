@@ -1,8 +1,12 @@
 import argparse
 from dataclasses import fields
+import errno
 from importlib import metadata
 import json
+import os
 from pathlib import Path
+import stat
+import sys
 import unicodedata
 
 from .data import download, read_rows
@@ -146,8 +150,7 @@ def _load_search_results(
     return docs, index.top(index.prepare(query), recipe, k=limit)
 
 
-def _search_jsonl(folder: Path, out: Path, query: str, limit: int = 10) -> None:
-    docs, matches = _load_search_results(folder, out, query, limit)
+def _print_search_jsonl(docs: dict, matches: list[str]) -> None:
     for rank, key in enumerate(matches, 1):
         doc = docs[key]
         record = {
@@ -162,8 +165,7 @@ def _search_jsonl(folder: Path, out: Path, query: str, limit: int = 10) -> None:
 _TEXT_FIELD_ESCAPES = {ord(ch): ascii(ch)[1:-1] for ch in "\t\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029"}
 
 
-def _search_text(folder: Path, out: Path, query: str, limit: int = 10) -> None:
-    docs, matches = _load_search_results(folder, out, query, limit)
+def _print_search_text(docs: dict, matches: list[str], query: str) -> None:
     if not matches:
         label = "document" if len(docs) == 1 else "documents"
         if not query.strip():
@@ -183,6 +185,27 @@ def _search_text(folder: Path, out: Path, query: str, limit: int = 10) -> None:
         doc = docs[key]
         title = doc.get("title") or doc["text"][:120]
         print(key.translate(_TEXT_FIELD_ESCAPES), title.translate(_TEXT_FIELD_ESCAPES), sep="\t")
+
+
+def _search(folder: Path, out: Path, query: str, limit: int, jsonl: bool) -> None:
+    docs, matches = _load_search_results(folder, out, query, limit)
+    try:
+        if jsonl:
+            _print_search_jsonl(docs, matches)
+        else:
+            _print_search_text(docs, matches, query)
+        sys.stdout.flush()
+    except OSError as error:
+        # The Windows C runtime can report a closed stdout pipe as EINVAL.
+        if not isinstance(error, BrokenPipeError) and not (
+            os.name == "nt"
+            and error.errno == errno.EINVAL
+            and stat.S_ISFIFO(os.fstat(sys.stdout.fileno()).st_mode)
+        ):
+            raise
+        # Discard buffered output so Python does not retry the closed pipe at exit.
+        with open(os.devnull, "wb") as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
 
 
 def main():
@@ -300,10 +323,7 @@ def main():
 
             print(json.dumps(compare_test_runs(args.first, args.second), indent=2))
         else:
-            if args.jsonl:
-                _search_jsonl(args.data, args.out, args.query, args.limit)
-            else:
-                _search_text(args.data, args.out, args.query, args.limit)
+            _search(args.data, args.out, args.query, args.limit, args.jsonl)
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
 
