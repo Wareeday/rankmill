@@ -42,6 +42,15 @@ def _open_dataset(path):
         raise ValueError(f"{path}: dataset file is not valid UTF-8") from None
 
 
+def _unique_json_fields(pairs):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        fields[key] = value
+    return fields
+
+
 def read_rows(path):
     rows = {}
     with _open_dataset(path) as stream:
@@ -51,9 +60,11 @@ def read_rows(path):
                 # keeps line numbers equal to the real file lines.
                 continue
             try:
-                row = json.loads(raw)
+                row = json.loads(raw, object_pairs_hook=_unique_json_fields)
             except json.JSONDecodeError as exc:
                 raise ValueError(f"{path}:{line} invalid JSON: {exc.msg}") from None
+            except ValueError as exc:
+                raise ValueError(f"{path}:{line} {exc}") from None
             if not isinstance(row, dict):
                 raise ValueError(f"{path}:{line} expected JSON object")
             missing = [field for field in ("_id", "text") if field not in row]
