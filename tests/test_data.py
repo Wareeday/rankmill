@@ -184,6 +184,13 @@ class JudgmentsTests(unittest.TestCase):
         path = self._write_qrels(["\ufeffquery-id\tcorpus-id\tscore", "q1\td1\t1"])
         self.assertEqual(judgments(path, self.docs, self.queries), {"q1": {"d1": 1}})
 
+    def test_underscore_in_score_is_not_a_digit_separator(self):
+        path = self._write_qrels(["query-id\tcorpus-id\tscore", "q1\td1\t1_0"])
+        with self.assertRaises(ValueError) as ctx:
+            judgments(path, self.docs, self.queries)
+        self.assertIn(f"{path}:2 score must be a whole number", str(ctx.exception))
+        self.assertIn("'1_0'", str(ctx.exception))
+
     def test_float_score_reports_file_line_and_expectation(self):
         path = self._write_qrels(["query-id\tcorpus-id\tscore", "q1\td1\t1.0"])
         with self.assertRaises(ValueError) as ctx:
