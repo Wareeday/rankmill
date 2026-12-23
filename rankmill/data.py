@@ -19,7 +19,12 @@ MAX_GRADE = 1_000_000
 
 def download(folder: Path):
     if folder.exists():
-        raise ValueError(f"{folder} already exists")
+        if not folder.is_dir():
+            raise ValueError(f"{folder} already exists and is not a directory")
+        missing = [name for name in FILES if not (folder / name).is_file()]
+        if missing:
+            raise ValueError(f"{folder} is missing dataset files: {', '.join(missing)}")
+        return
     folder.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=folder.parent) as tmp:
         archive = Path(tmp) / "scifact.zip"

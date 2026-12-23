@@ -6,7 +6,7 @@ from rankmill.report import render
 
 
 class ReportTableAccessibilityTests(unittest.TestCase):
-    def _render(self, redact_queries):
+    def _render(self, redact_queries, source=None):
         run = {
             "seed": 42,
             "best": {"k1": 1.2},
@@ -14,6 +14,8 @@ class ReportTableAccessibilityTests(unittest.TestCase):
                 {"trial": 1, "kept": True, "ndcg": 0.6, "recall": 0.9, "seconds": 0.12}
             ],
         }
+        if source is not None:
+            run["source"] = source
         summary = {
             "queries": 1,
             "wins": 1,
@@ -44,6 +46,18 @@ class ReportTableAccessibilityTests(unittest.TestCase):
                 )
                 self.assertEqual(html.count('<th scope="col">'), 8)
                 self.assertNotIn("<th>", html)
+
+    def test_scorer_source_scrolls_by_keyboard_and_keeps_its_indentation(self):
+        source = "def score(features, size):\n    return " + " + ".join(["size"] * 60) + "\n"
+        html = self._render(False, source)
+        block = html.split("<pre ", 1)[1].split("</pre>", 1)[0]
+        attributes, text = block.split(">", 1)
+        self.assertIn('tabindex="0"', attributes)
+        self.assertIn('role="region"', attributes)
+        self.assertIn('aria-label="Winning Python scorer source"', attributes)
+        self.assertEqual(text, source)
+        self.assertIn("pre{max-width:100%;overflow:auto;", html)
+        self.assertNotIn("<pre", self._render(True, source))
 
 
 if __name__ == "__main__":

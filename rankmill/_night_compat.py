@@ -13,6 +13,7 @@ TUNE_FALLBACK_ENGINE = "b2e0009a2fcfec778e42b20ab5fda3a1809294552b7ede522bf0c700
 # The recipe-bound, relevance-grade, symlink-save, checkpoint-schema, and
 # callable-scorer, and invalid-ranking error-message validation fixes since then reject invalid input but leave
 # the scoring, search and trial sequence of valid runs unchanged.
+# The fetch-only input handling does not participate in overnight runs.
 PRE_PROGRESS_ENGINE = "f53b3e840646d2792a17ddffa773f9f3d6c3a7b3e8ac653280144fbda3fea32f"
 # Rejecting underscores in qrels scores preserves valid runs.
-PROGRESS_ENGINE = "0063720f99e7b567786aec3d80d22b6299b77c350c500cf585c24976153f0a0f"
+PROGRESS_ENGINE = "ef3997fa84aec9aefa96d905ffb4e6c3e45e24d5efb3ceffa1c0df41cded76fc"

@@ -102,6 +102,49 @@ class CompareTestRunsTests(unittest.TestCase):
             self.assertEqual(summary["ties"], 1)
             self.assertAlmostEqual(summary["delta"], 0.5, places=9)
 
+    def _write_with_metadata(self, path: Path, metadata: dict) -> Path:
+        rows = [{"id": "q1", "selected": 0.5}, {"id": "q2", "selected": 0.6}]
+        path.write_text(
+            json.dumps({**metadata, "summary": {"queries": len(rows)}, "results": rows}),
+            encoding="utf-8",
+        )
+        return path
+
+    def test_accepts_matching_dataset_metadata(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            meta = {"dataset": "train-a", "test_dataset": "test-a"}
+            first = self._write_with_metadata(root / "a.json", meta)
+            second = self._write_with_metadata(root / "b.json", meta)
+            self.assertEqual(compare_test_runs(first, second)["queries"], 2)
+
+    def test_rejects_runs_from_different_datasets(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = self._write_with_metadata(
+                root / "a.json", {"dataset": "train-a", "test_dataset": "test-a"}
+            )
+            other_train = self._write_with_metadata(
+                root / "b.json", {"dataset": "train-b", "test_dataset": "test-a"}
+            )
+            other_test = self._write_with_metadata(
+                root / "c.json", {"dataset": "train-a", "test_dataset": "test-b"}
+            )
+            with self.assertRaisesRegex(ValueError, "mismatched dataset:"):
+                compare_test_runs(first, other_train)
+            with self.assertRaisesRegex(ValueError, "mismatched test_dataset:"):
+                compare_test_runs(first, other_test)
+
+    def test_missing_dataset_metadata_is_compared_by_query_id(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old = self._write_with_metadata(root / "old.json", {})
+            new = self._write_with_metadata(
+                root / "new.json", {"dataset": "train-a", "test_dataset": "test-a"}
+            )
+            self.assertEqual(compare_test_runs(old, new)["queries"], 2)
+            self.assertEqual(compare_test_runs(old, old)["queries"], 2)
+
     def test_cli_compare_outputs_json_summary(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -3,6 +3,7 @@ from dataclasses import fields
 from importlib import metadata
 import json
 from pathlib import Path
+import sys
 import unicodedata
 
 from .data import download, read_rows
@@ -146,8 +147,26 @@ def _load_search_results(
     return docs, index.top(index.prepare(query), recipe, k=limit)
 
 
+def _no_match_message(docs: dict, query: str) -> str:
+    label = "document" if len(docs) == 1 else "documents"
+    if not query.strip():
+        return f"No matching documents: query is empty (searched {len(docs)} {label})."
+    if not tokens(query):
+        return (
+            f"No matching documents for query {_format_query(query)}: "
+            f"query has no searchable terms (searched {len(docs)} {label})."
+        )
+    return (
+        f"No matching documents for query {_format_query(query)} "
+        f"(searched {len(docs)} {label})."
+    )
+
+
 def _search_jsonl(folder: Path, out: Path, query: str, limit: int = 10) -> None:
     docs, matches = _load_search_results(folder, out, query, limit)
+    if not matches:
+        # Keep stdout valid JSONL.
+        print(_no_match_message(docs, query), file=sys.stderr)
     for rank, key in enumerate(matches, 1):
         doc = docs[key]
         record = {
@@ -165,19 +184,7 @@ _TEXT_FIELD_ESCAPES = {ord(ch): ascii(ch)[1:-1] for ch in "\t\n\r\v\f\x1c\x1d\x1
 def _search_text(folder: Path, out: Path, query: str, limit: int = 10) -> None:
     docs, matches = _load_search_results(folder, out, query, limit)
     if not matches:
-        label = "document" if len(docs) == 1 else "documents"
-        if not query.strip():
-            print(f"No matching documents: query is empty (searched {len(docs)} {label}).")
-        elif not tokens(query):
-            print(
-                f"No matching documents for query {_format_query(query)}: "
-                f"query has no searchable terms (searched {len(docs)} {label})."
-            )
-        else:
-            print(
-                f"No matching documents for query {_format_query(query)} "
-                f"(searched {len(docs)} {label})."
-            )
+        print(_no_match_message(docs, query))
         return
     for key in matches:
         doc = docs[key]
@@ -258,13 +265,20 @@ def main():
     )
     cmp_cmd.add_argument("first", type=Path, help="baseline run test.json")
     cmp_cmd.add_argument("second", type=Path, help="candidate run test.json")
+    val_cmd = commands.add_parser(
+        "validate",
+        help="check documents, queries, and qrels and report all problems",
+    )
+    val_cmd.add_argument("data", type=Path)
     args = parser.parse_args()
     try:
         if args.command == "fetch":
             download(args.data)
         elif args.command == "overnight":
             from .night import overnight
+            from .split_check import check_split
 
+            check_split(args.data)
             overnight(
                 args.data, args.out, args.hours, args.trials, args.seed,
                 low_memory=args.low_memory,
@@ -278,8 +292,10 @@ def main():
                 raise ValueError(f"no overnight progress snapshot at {snapshot}") from None
             print(json.dumps(data, indent=2))
         elif args.command == "tune":
+            from .split_check import check_split
             from .tune_lock import tune_lock
 
+            check_split(args.data)
             # Keep the scoring modules byte-identical so old runs can resume.
             with tune_lock(args.out):
                 if args.min_baseline_recall:
@@ -299,6 +315,19 @@ def main():
             from .compare_runs import compare_test_runs
 
             print(json.dumps(compare_test_runs(args.first, args.second), indent=2))
+        elif args.command == "validate":
+            from .validate import validate_dataset
+
+            problems, stats = validate_dataset(args.data)
+            if problems:
+                for problem in problems:
+                    print(problem, file=sys.stderr)
+                sys.exit(1)
+            print(
+                f"Valid dataset {args.data}: {stats['documents']} documents, "
+                f"{stats['queries']} queries, {stats['train_judgments']} train / "
+                f"{stats['test_judgments']} test positive judgments."
+            )
         else:
             if args.jsonl:
                 _search_jsonl(args.data, args.out, args.query, args.limit)

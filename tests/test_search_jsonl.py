@@ -180,6 +180,24 @@ class SearchJsonlTests(unittest.TestCase):
         self.assertNotIn("\x9b", lines[0])
         self.assertIn(r'"bad\n\x1b[31m\tquery\x9b"', lines[0])
 
+    def test_jsonl_warns_on_stderr_only_when_nothing_matches(self):
+        for query, warning in [
+            ("espresso", ""),
+            ("nonexistenttermxyz",
+             'No matching documents for query "nonexistenttermxyz" (searched 3 documents).\n'),
+            ("!!!", 'No matching documents for query "!!!": '
+                    "query has no searchable terms (searched 3 documents).\n"),
+            ("", "No matching documents: query is empty (searched 3 documents).\n"),
+        ]:
+            with self.subTest(query=query):
+                stderr = io.StringIO()
+                with contextlib.redirect_stderr(stderr):
+                    output = self._run_cli(
+                        "search", str(self.data), query, "--out", str(self.out), "--jsonl"
+                    )
+                self.assertEqual(stderr.getvalue(), warning)
+                self.assertEqual(bool(output), not warning)
+
     def test_empty_and_punctuation_queries_print_clear_messages(self):
         for empty_query in ("", "   "):
             with self.subTest(query=empty_query):

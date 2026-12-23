@@ -66,6 +66,53 @@ class ReportRedactionTests(unittest.TestCase):
             self.assertIn(secret_setting, html)
             self.assertIn(secret_source, html)
 
+    def test_render_redact_queries_omits_numeric_identifiers(self):
+        secret_seed = 987654
+        secret_trial_id = 654321
+        run = {
+            "seed": secret_seed,
+            "best": {"k1": 1.2},
+            "trials": [
+                {"trial": secret_trial_id, "kept": True, "ndcg": 0.8, "recall": 1.0, "seconds": 0.1},
+                {"trial": 777888, "kept": False, "ndcg": 0.7, "recall": 0.9, "seconds": 0.2},
+            ],
+        }
+        summary = {
+            "queries": 2,
+            "wins": 1,
+            "losses": 1,
+            "delta": 0.05,
+            "interval": [-0.1, 0.2],
+            "baseline": {"ndcg": 0.5, "recall": 0.8},
+            "selected": {"ndcg": 0.55, "recall": 0.85},
+        }
+        rows = [
+            {"id": "111222", "baseline": 0.6, "selected": 0.4},
+            {"id": "333444", "baseline": 0.4, "selected": 0.7},
+        ]
+        queries = {
+            "111222": {"text": "alpha 111222"},
+            "333444": {"text": "beta 333444"},
+        }
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            render(out, run, summary, rows, queries, redact_queries=True)
+            redacted_html = (out / "report.html").read_text(encoding="utf-8")
+            self.assertNotIn(str(secret_seed), redacted_html)
+            self.assertNotIn(str(secret_trial_id), redacted_html)
+            self.assertNotIn("777888", redacted_html)
+            self.assertNotIn("111222", redacted_html)
+            self.assertNotIn("333444", redacted_html)
+            self.assertNotIn("2 trials", redacted_html)
+            self.assertIn("Seed [redacted]", redacted_html)
+            self.assertIn("[redacted]", redacted_html)
+            # Non-redacted output remains unchanged.
+            render(out, run, summary, rows, queries)
+            normal_html = (out / "report.html").read_text(encoding="utf-8")
+            self.assertIn(f"Seed {secret_seed}", normal_html)
+            self.assertIn(str(secret_trial_id), normal_html)
+            self.assertIn("2 trials", normal_html)
+
     def test_cli_test_and_overnight_redact_queries_flag(self):
         secret_text = "SYNTHETIC_SECRET_QUERY_XYZ789"
         secret_id = "SECRET_QID_XYZ789"

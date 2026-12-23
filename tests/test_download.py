@@ -69,10 +69,38 @@ class DownloadTests(unittest.TestCase):
             [p.name for p in self.root.iterdir() if p.name != "scifact.zip"], []
         )
 
-    def test_existing_folder_is_rejected_without_fetching(self):
+    def test_existing_complete_dataset_is_kept_without_fetching(self):
+        for name in FILES:
+            path = self.target / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"local {name}", encoding="utf-8")
+        with mock.patch("rankmill.data.urlopen") as opener:
+            download(self.target)
+        opener.assert_not_called()
+        for name in FILES:
+            self.assertEqual((self.target / name).read_text(encoding="utf-8"), f"local {name}")
+
+    def test_existing_empty_or_incomplete_folder_is_rejected_without_fetching(self):
         self.target.mkdir()
-        opener = mock.Mock()
-        with mock.patch.multiple("rankmill.data", urlopen=opener, SHA256="0" * 64):
-            with self.assertRaisesRegex(ValueError, "already exists"):
+        for existing in ((), ("corpus.jsonl",)):
+            with self.subTest(existing=existing):
+                for name in existing:
+                    (self.target / name).write_text("keep this", encoding="utf-8")
+                with mock.patch("rankmill.data.urlopen") as opener:
+                    with self.assertRaises(ValueError) as error:
+                        download(self.target)
+                opener.assert_not_called()
+                self.assertIn(str(self.target), str(error.exception))
+                self.assertIn("missing dataset files", str(error.exception))
+                self.assertIn("qrels/train.tsv", str(error.exception))
+                self.assertEqual(sorted(path.name for path in self.target.iterdir()), list(existing))
+
+    def test_existing_file_is_rejected_without_fetching(self):
+        self.target.write_text("keep this", encoding="utf-8")
+        with mock.patch("rankmill.data.urlopen") as opener:
+            with self.assertRaises(ValueError) as error:
                 download(self.target)
         opener.assert_not_called()
+        self.assertIn(str(self.target), str(error.exception))
+        self.assertIn("not a directory", str(error.exception))
+        self.assertEqual(self.target.read_text(encoding="utf-8"), "keep this")

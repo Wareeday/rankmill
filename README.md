@@ -154,7 +154,7 @@ To run an offline paired comparison between two saved `test.json` files, use `ra
 rankmill compare runs/run-a/test.json runs/run-b/test.json
 ```
 
-Both `test.json` files must be evaluated on the **same dataset and judgments**; `compare` matches rows by query ID and rejects missing, duplicate, or mismatched query IDs.
+Both `test.json` files must be evaluated on the **same dataset and judgments**; `compare` matches rows by query ID and rejects missing, duplicate, or mismatched query IDs. When both files record `dataset` or `test_dataset` fingerprints and a fingerprint differs, `compare` fails and names the mismatched field. Older summaries without these fields are still compared by query ID alone.
 
 ## Apply the recipe to new documents
 
