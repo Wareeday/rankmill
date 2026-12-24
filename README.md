@@ -146,7 +146,7 @@ rankmill tune mydata --out runs/store --trials 64
 rankmill test mydata --out runs/store
 ```
 
-The second invocation resumes to 64 total trials. If the cap is at or below the saved count, both tuning modes report how many trials have finished and how to raise the cap. They still export the best recipe without running more trials. Use a separate output directory per concurrent experiment or code change. Compare on test data after selecting your strategy. Re-run test after extending a run to refresh the report.
+The second invocation resumes to 64 total trials. If the cap is at or below the saved count, both tuning modes report how many trials have finished and how to raise the cap. They still export the best recipe without running more trials. `tune` warns when there are fewer training queries than trials, because the best recipe may then fit only those queries. The run continues. Use a separate output directory per concurrent experiment or code change. Compare on test data after selecting your strategy. Re-run test after extending a run to refresh the report.
 
 To run an offline paired comparison between two saved `test.json` files, use `rankmill compare`:
 
