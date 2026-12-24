@@ -77,8 +77,10 @@ const elements = {{
   "#reset-filters": {{ addEventListener: () => {{}} }},
   "#no-matches": {{ hidden: true }},
   "#queries": mockTbody,
+  "#dark-mode": {{ setAttribute: () => {{}}, addEventListener: () => {{}} }},
 }};
 global.document = {{
+  documentElement: {{ classList: {{ toggle: () => {{}} }} }},
   querySelector: (sel) => elements[sel],
   querySelectorAll: (sel) => (sel === "#queries tr" ? rows : []),
 }};

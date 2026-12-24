@@ -59,6 +59,17 @@ class ReportTableAccessibilityTests(unittest.TestCase):
         self.assertIn("pre{max-width:100%;overflow:auto;", html)
         self.assertNotIn("<pre", self._render(True, source))
 
+    def test_dark_mode_is_a_labelled_toggle_that_starts_off(self):
+        for redact_queries in (False, True):
+            with self.subTest(redact_queries=redact_queries):
+                html = self._render(redact_queries)
+                self.assertIn(
+                    '<button id="dark-mode" type="button" aria-pressed="false">Dark mode</button>',
+                    html,
+                )
+                # Printed reports keep the light colours.
+                self.assertIn("@media screen{.dark{color-scheme:dark}", html)
+
 
 if __name__ == "__main__":
     unittest.main()
