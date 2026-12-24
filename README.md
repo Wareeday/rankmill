@@ -156,6 +156,31 @@ rankmill compare runs/run-a/test.json runs/run-b/test.json
 
 Both `test.json` files must be evaluated on the **same dataset and judgments**; `compare` matches rows by query ID and rejects missing, duplicate, or mismatched query IDs. When both files record `dataset` or `test_dataset` fingerprints and a fingerprint differs, `compare` fails and names the mismatched field. Older summaries without these fields are still compared by query ID alone.
 
+## Shell completion
+
+`rankmill completion bash|zsh|fish` prints a completion script for the commands and their options.
+
+Bash:
+
+```sh
+echo 'eval "$(rankmill completion bash)"' >> ~/.bashrc
+```
+
+Zsh (the line must come after `compinit` in `~/.zshrc`):
+
+```sh
+echo 'eval "$(rankmill completion zsh)"' >> ~/.zshrc
+```
+
+Fish:
+
+```sh
+mkdir -p ~/.config/fish/completions
+rankmill completion fish > ~/.config/fish/completions/rankmill.fish
+```
+
+Open a new shell afterwards.
+
 ## Apply the recipe to new documents
 
 ```python

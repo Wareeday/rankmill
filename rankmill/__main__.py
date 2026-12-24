@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import unicodedata
 
+from .completion import SHELLS, completion_script
 from .data import download, read_rows
 from .experiment import compare, tune
 from .formulas import CHOICES, compile_score
@@ -192,7 +193,7 @@ def _search_text(folder: Path, out: Path, query: str, limit: int = 10) -> None:
         print(key.translate(_TEXT_FIELD_ESCAPES), title.translate(_TEXT_FIELD_ESCAPES), sep="\t")
 
 
-def main():
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Tune a lexical ranker on local relevance judgments."
     )
@@ -270,9 +271,23 @@ def main():
         help="check documents, queries, and qrels and report all problems",
     )
     val_cmd.add_argument("data", type=Path)
+    completion = commands.add_parser(
+        "completion", help="print a shell completion script"
+    )
+    completion.add_argument("shell", choices=SHELLS)
+    return parser
+
+
+def main():
+    parser = _build_parser()
     args = parser.parse_args()
     try:
-        if args.command == "fetch":
+        if args.command == "completion":
+            # Shells reject CRLF line endings, which Windows would write.
+            if hasattr(sys.stdout, "reconfigure"):
+                sys.stdout.reconfigure(newline="\n")
+            sys.stdout.write(completion_script(parser, args.shell))
+        elif args.command == "fetch":
             download(args.data)
         elif args.command == "overnight":
             from .night import overnight
