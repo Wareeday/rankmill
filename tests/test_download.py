@@ -9,13 +9,22 @@ from rankmill.data import FILES, download
 
 
 class FakeResponse:
-    """Stand-in for urlopen's response: context manager with read()."""
+    """Stand-in for urlopen's response: context manager supporting chunked read(size)."""
 
     def __init__(self, payload):
         self.payload = payload
+        self.offset = 0
+        self.read_sizes = []
 
-    def read(self):
-        return self.payload
+    def read(self, size=-1):
+        self.read_sizes.append(size)
+        if size is None or size < 0:
+            chunk = self.payload[self.offset:]
+            self.offset = len(self.payload)
+            return chunk
+        chunk = self.payload[self.offset : self.offset + size]
+        self.offset += len(chunk)
+        return chunk
 
     def __enter__(self):
         return self
@@ -104,3 +113,21 @@ class DownloadTests(unittest.TestCase):
         self.assertIn(str(self.target), str(error.exception))
         self.assertIn("not a directory", str(error.exception))
         self.assertEqual(self.target.read_text(encoding="utf-8"), "keep this")
+
+    def test_download_streams_archive_in_bounded_chunks(self):
+        zip_path = self.root / "scifact.zip"
+        with ZipFile(zip_path, "w") as archive:
+            for name in FILES:
+                archive.writestr("scifact/" + name, f"content of {name}")
+            archive.writestr("scifact/padding.bin", b"x" * (140 * 1024))
+        large_payload = zip_path.read_bytes()
+        fake = FakeResponse(large_payload)
+        with mock.patch.multiple(
+            "rankmill.data",
+            urlopen=mock.Mock(return_value=fake),
+            SHA256=hashlib.sha256(large_payload).hexdigest(),
+        ):
+            download(self.target)
+        self.assertGreaterEqual(len(fake.read_sizes), 3)
+        self.assertTrue(all(size == 64 * 1024 for size in fake.read_sizes))
+        self.assertTrue(self.target.is_dir())
