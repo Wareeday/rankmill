@@ -44,6 +44,7 @@ class ReportPrintStylesheetTests(unittest.TestCase):
         self.assertIn("@media print{", html)
         print_css = html.split("@media print{", 1)[1].split("</style>", 1)[0]
         self.assertIn(".controls,#no-matches{display:none!important}", print_css)
+        self.assertIn("#queries tr[hidden]{display:table-row!important}", print_css)
 
     def test_print_stylesheet_sets_page_breaks_headers_and_wrapping(self):
         html = self._render(source="def score(features, size):\n    return size\n")
