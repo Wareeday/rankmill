@@ -99,6 +99,30 @@ after an interrupted process, so a later tune can resume without removing it.
 
 Open **runs/default/report.html** to filter improvements and regressions. The first command after installation downloads [SciFact from BEIR](https://github.com/beir-cellar/beir). The remaining steps run locally. The report includes query text, so review it before sharing. Pass `--redact-queries` to `rankmill test` or `rankmill overnight` to replace query text and IDs with opaque row numbers (`Query #1`, `Query #2`, ...) in **report.html** while keeping filters and scores usable. The redacted HTML also omits scorer settings and source code. Note that `--redact-queries` covers **report.html** only; **test.json** still records query IDs and **queries.jsonl** remains unchanged.
 
+### `report.html` or `test.json`?
+
+`rankmill test` and `rankmill overnight` write both files to the output directory, from the same evaluation.
+
+| | `report.html` | `test.json` |
+|---|---|---|
+| Made for | reading in a browser | scripts and `rankmill compare` |
+| Contains | summary, training history, and each query's text, scores and change, with filters and sorting | summary, winning recipe, dataset fingerprints, and each query's ID and scores |
+| Query text | yes, unless you pass `--redact-queries` | never, but it does contain query IDs |
+| Share it when | someone wants to look at the results | someone wants to check or reuse the numbers |
+
+Scores in `test.json` are nDCG@10. `baseline` is BM25 and `selected` is the tuned ranker. This script lists the queries that got worse:
+
+```python
+import json
+from pathlib import Path
+
+run = json.loads(Path("runs/default/test.json").read_text(encoding="utf-8"))
+print(f"Mean change: {run['summary']['delta']:+.4f}")
+for row in run["results"]:
+    if row["selected"] < row["baseline"]:
+        print(row["id"], row["baseline"], row["selected"])
+```
+
 ## What happened on SciFact?
 
 5,183 documents. 809 queries for tuning. 300 separate queries for evaluation.
