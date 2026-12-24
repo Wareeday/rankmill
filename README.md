@@ -156,6 +156,85 @@ rankmill compare runs/run-a/test.json runs/run-b/test.json
 
 Both `test.json` files must be evaluated on the **same dataset and judgments**; `compare` matches rows by query ID and rejects missing, duplicate, or mismatched query IDs. When both files record `dataset` or `test_dataset` fingerprints and a fingerprint differs, `compare` fails and names the mismatched field. Older summaries without these fields are still compared by query ID alone.
 
+### Walkthrough: a tiny custom dataset
+
+This example builds a seven-document help desk dataset, tunes it and searches it. It does not download SciFact. Run the commands from the project folder after `python -m pip install -e .`, on Linux, macOS or Windows. Use `python3` if your system has no `python` command.
+
+Create a folder named `help-desk` with a `qrels` folder inside it. Save the next four blocks as UTF-8 text files. The blank space between columns in the `.tsv` files is a single tab, so check that your editor does not turn it into spaces.
+
+`help-desk/corpus.jsonl`, one document per line:
+
+```json
+{"_id":"d1","title":"Reset your password","text":"Open the sign-in page and choose Forgot password."}
+{"_id":"d2","title":"Account security","text":"Change your password every year and turn on two-step sign-in."}
+{"_id":"d3","title":"Refunds","text":"We return your money within 30 days of purchase."}
+{"_id":"d4","title":"Shipping times","text":"Orders arrive in two to five days."}
+{"_id":"d5","title":"Track an order","text":"Use the tracking link in your shipping email."}
+{"_id":"d6","title":"Cancel an order","text":"You can cancel an order before it ships."}
+{"_id":"d7","title":"Gift cards","text":"No refunds on gift cards and no refunds on sale items."}
+```
+
+`help-desk/queries.jsonl`, one search per line:
+
+```json
+{"_id":"q1","text":"forgot my password"}
+{"_id":"q2","text":"refunds"}
+{"_id":"q3","text":"where is my order"}
+{"_id":"q4","text":"how long does shipping take"}
+```
+
+`help-desk/qrels/train.tsv`, the right answers that `tune` learns from (query ID, document ID, score):
+
+```text
+query-id	corpus-id	score
+q1	d1	1
+q2	d3	1
+```
+
+`help-desk/qrels/test.tsv`, right answers kept aside for `rankmill test`:
+
+```text
+query-id	corpus-id	score
+q3	d5	1
+q4	d4	1
+```
+
+Tune with eight trials:
+
+```sh
+python -m rankmill tune help-desk --trials 8 --seed 42 --out runs/help-desk
+```
+
+Expected output:
+
+```text
+7 documents | 2 training queries
+  1  nDCG@10 0.81546  recall@10 1.00000  keep  Recipe(k1=1.2, b=0.75, title=1.0, rarity=1.0, coverage=0.0)
+  2  nDCG@10 1.00000  recall@10 1.00000  keep  Recipe(k1=1.2, b=0.75, title=2.0, rarity=1.0, coverage=0.0)
+  3  nDCG@10 1.00000  recall@10 1.00000  skip  Recipe(k1=1.2, b=0.75, title=2.0, rarity=1.0, coverage=0.25)
+  4  nDCG@10 1.00000  recall@10 1.00000  skip  Recipe(k1=0.9, b=0.75, title=2.0, rarity=1.0, coverage=0.0)
+  5  nDCG@10 1.00000  recall@10 1.00000  skip  Recipe(k1=1.2, b=0.75, title=2.0, rarity=0.5, coverage=0.0)
+  6  nDCG@10 1.00000  recall@10 1.00000  skip  Recipe(k1=1.6, b=0.75, title=4.0, rarity=1.5, coverage=1.0)
+  7  nDCG@10 1.00000  recall@10 1.00000  skip  Recipe(k1=1.2, b=1.0, title=2.0, rarity=1.0, coverage=0.0)
+  8  nDCG@10 1.00000  recall@10 1.00000  skip  Recipe(k1=1.2, b=0.75, title=8.0, rarity=1.0, coverage=0.0)
+Best: {'k1': 1.2, 'b': 0.75, 'title': 2.0, 'rarity': 1.0, 'coverage': 0.0}
+```
+
+Trial 1 is plain BM25. Trial 2 doubles the title weight and moves the `Refunds` document above `Gift cards` for the query `refunds`. The winning recipe is saved in `runs/help-desk/recipe.json`. Search with it:
+
+```sh
+python -m rankmill search help-desk "refunds" --out runs/help-desk
+```
+
+Expected output (document ID, then title):
+
+```text
+d3	Refunds
+d7	Gift cards
+```
+
+A dataset this small only shows the workflow. It cannot tell you whether a recipe works better on new queries. To start over after editing the files, pass a new `--out` folder.
+
 ## Apply the recipe to new documents
 
 ```python
