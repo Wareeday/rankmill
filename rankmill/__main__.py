@@ -292,6 +292,7 @@ def main():
                 raise ValueError(f"no overnight progress snapshot at {snapshot}") from None
             print(json.dumps(data, indent=2))
         elif args.command == "tune":
+            from .size_check import warn_if_small
             from .split_check import check_split
             from .tune_lock import tune_lock
 
@@ -299,6 +300,8 @@ def main():
             # check_split may return without reading JSONL when test qrels are absent.
             # Validate before the lock can create files in --out.
             check_input_unicode(args.data)
+            warn_if_small(args.data, args.trials)
+            # Keep the scoring modules byte-identical so old runs can resume.
             with tune_lock(args.out):
                 if args.min_baseline_recall:
                     from .recall_tune import tune_recall
