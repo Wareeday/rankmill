@@ -265,6 +265,7 @@ def main():
     )
     cmp_cmd.add_argument("first", type=Path, help="baseline run test.json")
     cmp_cmd.add_argument("second", type=Path, help="candidate run test.json")
+    cmp_cmd.add_argument("--csv", type=Path, help="write per-query scores to a new CSV file")
     val_cmd = commands.add_parser(
         "validate",
         help="check documents, queries, and qrels and report all problems",
@@ -318,7 +319,8 @@ def main():
         elif args.command == "compare":
             from .compare_runs import compare_test_runs
 
-            print(json.dumps(compare_test_runs(args.first, args.second), indent=2))
+            summary = compare_test_runs(args.first, args.second, csv_path=args.csv)
+            print(json.dumps(summary, indent=2))
         elif args.command == "validate":
             from .validate import validate_dataset
 

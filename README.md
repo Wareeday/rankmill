@@ -156,6 +156,11 @@ To run an offline paired comparison between two saved `test.json` files, use `ra
 rankmill compare runs/run-a/test.json runs/run-b/test.json
 ```
 
+Add `--csv scores.csv` to create a new UTF-8 file while keeping the JSON summary on stdout.
+Each row lists the `query_id` in first-run order, the selected nDCG@10 scores
+(`first_ndcg` and `second_ndcg`), and `delta` (second minus first).
+A positive delta means the second run scored higher. Existing files are never overwritten.
+
 Both `test.json` files must be evaluated on the **same dataset and judgments**; `compare` matches rows by query ID and rejects missing, duplicate, or mismatched query IDs. When both files record `dataset` or `test_dataset` fingerprints and a fingerprint differs, `compare` fails and names the mismatched field. Older summaries without these fields are still compared by query ID alone.
 
 ## Apply the recipe to new documents

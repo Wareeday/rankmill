@@ -269,11 +269,15 @@ class ExperimentTests(unittest.TestCase):
 
     def test_overnight_resume_and_export(self):
         from runpy import run_path
+        from unittest.mock import patch
 
         from rankmill.night import overnight
 
         (self.root / "qrels/test.tsv").write_text(self.header + "1\t1\t1\n")
-        overnight(self.root, self.run, 1e-12, None, 42)
+        # A coarse clock can give the same reading for two entire trials.
+        # Advance past the deadline during the first trial, before checking for a second.
+        with patch("rankmill.night.monotonic", side_effect=[0.0, 0.0, 1.0, 1.0]):
+            overnight(self.root, self.run, 1e-12, None, 42)
         history = self.run / "history.json"
         self.assertEqual(len(json.loads(history.read_text())["trials"]), 1)
         overnight(self.root, self.run, 1, 12, 42)
