@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 import unicodedata
 
-from .data import download, read_rows
+from .data import check_input_unicode, download, read_rows
 from .experiment import compare, tune
 from .formulas import CHOICES, compile_score
 from .ranking import Index, Recipe, tokens
@@ -296,7 +296,9 @@ def main():
             from .tune_lock import tune_lock
 
             check_split(args.data)
-            # Keep the scoring modules byte-identical so old runs can resume.
+            # check_split may return without reading JSONL when test qrels are absent.
+            # Validate before the lock can create files in --out.
+            check_input_unicode(args.data)
             with tune_lock(args.out):
                 if args.min_baseline_recall:
                     from .recall_tune import tune_recall
@@ -307,6 +309,8 @@ def main():
         elif args.command == "test":
             from .recall_tune import compare_recall_if_used
 
+            # Report malformed rows even if the dataset fingerprint has changed.
+            check_input_unicode(args.data)
             if not compare_recall_if_used(
                 args.data, args.out, redact_queries=args.redact_queries
             ):

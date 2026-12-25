@@ -38,6 +38,46 @@ class ValidateCommandTests(unittest.TestCase):
             self.assertIn("Valid dataset", proc.stdout)
             self.assertIn("1 documents", proc.stdout)
 
+    def test_validate_checks_surrogates_without_losing_other_row_errors(self):
+        with TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            self._write_valid_dataset(data)
+            corpus = data / "corpus.jsonl"
+            with corpus.open("a", encoding="utf-8") as stream:
+                stream.write(r'{"_id":"d2","text":"\ud83d\ude80"}' + "\n")
+            command = [sys.executable, "-m", "rankmill", "validate", str(data)]
+            valid = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(valid.returncode, 0, valid.stderr)
+            with corpus.open("a", encoding="utf-8") as stream:
+                stream.write(r'{"_id":"d3","text":"bad\ud800"}' + "\n")
+                stream.write("{not json\n")
+            result = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"{corpus}:3 row['text'] contains lone surrogate U+D800", result.stderr)
+            self.assertIn(f"{corpus}:4 invalid JSON", result.stderr)
+            self.assertEqual(result.stdout, "")
+
+    def test_jsonl_uses_physical_line_numbers_with_unicode_separators(self):
+        for separator in ("\u2028", "\u2029", "\u0085"):
+            with self.subTest(separator=ascii(separator)), TemporaryDirectory() as tmp:
+                data = Path(tmp)
+                self._write_valid_dataset(data)
+                corpus = data / "corpus.jsonl"
+                first = json.dumps({"_id": "d1", "text": "left" + separator + "right"}, ensure_ascii=False)
+                # Write CRLF bytes so both records are physical lines on every OS.
+                corpus.write_bytes((first + "\r\n").encode("utf-8"))
+                command = [sys.executable, "-m", "rankmill", "validate", str(data)]
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+                second = first.replace('"d1"', '"d2"')[:-1] + r', "meta":{"tag":"\ud800"}}'
+                corpus.write_bytes((first + "\r\n" + second + "\r\n").encode("utf-8"))
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f"{corpus}:2 row['meta']['tag'] contains lone surrogate U+D800", result.stderr)
+                self.assertNotIn("invalid JSON", result.stderr)
+                self.assertEqual(result.stdout, "")
+
     def test_validate_reports_all_problems_across_files_and_exits_nonzero(self):
         with TemporaryDirectory() as tmp:
             data = Path(tmp) / "bad"

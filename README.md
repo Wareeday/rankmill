@@ -118,6 +118,8 @@ Rankmill case-folds text and treats runs of letters, numbers and underscores as 
 
 Create a directory with these four files. IDs must be consistent. Use actual tabs between judgment fields.
 
+Strings in the UTF-8 JSONL files may contain literal characters such as 🚀 or equivalent escaped pairs such as `\ud83d\ude80`. A lone surrogate (even in a metadata field or key) is rejected with its file, line, field and code point before the training commands write output. Existing checkpoints from the preceding revision still resume on valid data.
+
 ```text
 corpus.jsonl
 {"_id":"d1","title":"Refunds","text":"Returns within 30 days."}
