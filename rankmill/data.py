@@ -176,6 +176,9 @@ def judgments_with_ids(path, docs, queries):
                         f"{path}:{line} {column} must not have leading or trailing whitespace"
                     )
             try:
+                # int() accepts digit separators, but qrels scores do not.
+                if "_" in (row["score"] or ""):
+                    raise ValueError
                 grade = int(row["score"])
             except (TypeError, ValueError):
                 raise ValueError(
