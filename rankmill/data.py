@@ -3,6 +3,7 @@
 import csv
 import hashlib
 import json
+import re
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -47,6 +48,60 @@ def _open_dataset(path):
         raise ValueError(f"{path}: dataset file is not valid UTF-8") from None
 
 
+_SURROGATE = re.compile(r"[\ud800-\udfff]")
+
+
+def _possible_surrogate(raw):
+    # The input stream is strict UTF-8, so only a JSON escape can introduce one.
+    return r"\ud" in raw or r"\uD" in raw
+
+
+def _validate_strings(row, path, line):
+    # The JSON decoder can accept deeper containers than Python recursion allows.
+    pending = [("row", row)]
+    while pending:
+        field, value = pending.pop()
+        if isinstance(value, str):
+            match = _SURROGATE.search(value)
+            if match:
+                raise ValueError(
+                    f"{path}:{line} {field} contains lone surrogate U+{ord(match[0]):04X}"
+                )
+        elif isinstance(value, dict):
+            for key, child in value.items():
+                location = f"{field}[{key!a}]"
+                pending.append((location, child))
+                pending.append((location, key))
+        elif isinstance(value, list):
+            pending.extend((f"{field}[{i}]", child) for i, child in enumerate(value))
+
+
+def _parsed_row(raw, path, line):
+    try:
+        row = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path}:{line} invalid JSON: {exc.msg}") from None
+    if not isinstance(row, dict):
+        raise ValueError(f"{path}:{line} expected JSON object")
+    if _possible_surrogate(raw):
+        _validate_strings(row, path, line)
+    return row
+
+
+def check_input_unicode(folder):
+    """Check suspect records before opening a run's lock or checkpoint.
+
+    Scan one line at a time: do not build a second corpus or parse ordinary
+    records twice. Escaped backslashes and valid pairs are resolved by JSON.
+    """
+    for name in ("corpus.jsonl", "queries.jsonl"):
+        path = folder / name
+        with _open_dataset(path) as stream:
+            for line, raw in enumerate(stream, 1):
+                if _possible_surrogate(raw):
+                    _parsed_row(raw, path, line)
+
+
 def read_rows(path):
     rows = {}
     with _open_dataset(path) as stream:
@@ -55,12 +110,7 @@ def read_rows(path):
                 # Blank lines are harmless in JSONL; the enumerate
                 # keeps line numbers equal to the real file lines.
                 continue
-            try:
-                row = json.loads(raw)
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"{path}:{line} invalid JSON: {exc.msg}") from None
-            if not isinstance(row, dict):
-                raise ValueError(f"{path}:{line} expected JSON object")
+            row = _parsed_row(raw, path, line)
             missing = [field for field in ("_id", "text") if field not in row]
             if missing:
                 fields = ", ".join(missing)

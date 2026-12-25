@@ -108,12 +108,15 @@ function applySort(){{
  }})
  for(const row of rows) tbody.appendChild(row)
 }}
+function caseFold(value){{
+ return value.normalize("NFC").toLowerCase().replace(/ß/g,"ss").replace(/ς/g,"σ").replace(/\u0307/g,"")
+}}
 function applyFilters(){{
  const filter=resultFilter.value
- const term=querySearch.value.toLowerCase()
+ const term=caseFold(querySearch.value)
  let visible=0
  for(const row of document.querySelectorAll("#queries tr")){{
- row.hidden=Boolean(filter && row.className!==filter) || !row.cells[0].textContent.toLowerCase().includes(term)
+ row.hidden=Boolean(filter && row.className!==filter) || !caseFold(row.cells[0].textContent).includes(term)
  if(!row.hidden) visible++
  }}
  document.querySelector("#no-matches").hidden=visible>0 || !(filter || term)

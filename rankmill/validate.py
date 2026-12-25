@@ -1,10 +1,9 @@
 """Pre-flight validation for BEIR-style datasets, collecting all problems in one pass."""
 
 import csv
-import json
 from pathlib import Path
 
-from .data import MAX_GRADE
+from .data import MAX_GRADE, _parsed_row
 
 
 def _validate_jsonl(path: Path, problems: list[str]) -> dict[str, dict]:
@@ -21,16 +20,14 @@ def _validate_jsonl(path: Path, problems: list[str]) -> dict[str, dict]:
         problems.append(f"{path}: could not read file ({exc})")
         return rows
 
-    for line, raw in enumerate(raw_text.splitlines(), 1):
+    # read_text normalizes CRLF; other Unicode separators can be valid JSON string content.
+    for line, raw in enumerate(raw_text.split("\n"), 1):
         if not raw.strip():
             continue
         try:
-            row = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            problems.append(f"{path}:{line} invalid JSON: {exc.msg}")
-            continue
-        if not isinstance(row, dict):
-            problems.append(f"{path}:{line} expected JSON object")
+            row = _parsed_row(raw, path, line)
+        except ValueError as exc:
+            problems.append(str(exc))
             continue
         missing = [field for field in ("_id", "text") if field not in row]
         if missing:
