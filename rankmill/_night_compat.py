@@ -10,9 +10,7 @@ BOUNDED_CACHE_ENGINE = "95bac0fe9bd7124f60d43f05820fbd3e7771300ff6941d53dfe6ce16
 TUNE_FALLBACK_ENGINE = "b2e0009a2fcfec778e42b20ab5fda3a1809294552b7ede522bf0c700beb436db"
 
 # Same overnight search before and after adding a read-only progress snapshot.
-# The recipe-bound, relevance-grade, symlink-save, checkpoint-schema, and
-# callable-scorer, and invalid-ranking error-message validation fixes since then reject invalid input but leave
-# the scoring, search and trial sequence of valid runs unchanged.
-# The fetch-only input handling does not participate in overnight runs.
+# Successive input-validation and fetch changes did not alter trial data.
 PRE_PROGRESS_ENGINE = "f53b3e840646d2792a17ddffa773f9f3d6c3a7b3e8ac653280144fbda3fea32f"
-PROGRESS_ENGINE = "a59b86a6c485a55306ba4e01ad4ee00efe3ff134a26f28a7de116d70be1cce3c"
+PRE_SURROGATE_ENGINE = "a59b86a6c485a55306ba4e01ad4ee00efe3ff134a26f28a7de116d70be1cce3c"
+PROGRESS_ENGINE = "448812536077cfaf17200da67eccbab456c678e5041a5146b04f5f2a4f41ac34"
