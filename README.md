@@ -30,6 +30,11 @@ rankmill fetch
 rankmill overnight scifact --hours 8
 ```
 
+For an offline command reference on systems with `man` installed, run
+`man rankmill` after installation. If the manual is in a virtual environment,
+use `man -M "$VIRTUAL_ENV/share/man" rankmill` with that environment activated.
+From a source checkout, read the page with `man ./docs/rankmill.1`.
+
 For a quick run, use `rankmill overnight scifact --trials 64 --out runs/quick`. The timer starts after indexing and is checked between trials. The current trial and final evaluation can finish after the deadline. Search also stops when it exhausts the formula space. Keep the machine awake. The commands run in the foreground.
 
 While an overnight run is active, use `rankmill progress --out runs/night`

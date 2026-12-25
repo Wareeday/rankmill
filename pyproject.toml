@@ -17,3 +17,6 @@ rankmill = "rankmill.__main__:main"
 
 [tool.setuptools]
 packages = ["rankmill"]
+
+[tool.setuptools.data-files]
+"share/man/man1" = ["docs/rankmill.1"]
