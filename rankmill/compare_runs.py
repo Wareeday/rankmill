@@ -5,8 +5,11 @@ import math
 from pathlib import Path
 from statistics import fmean
 
+DATASET_FIELDS = ("dataset", "test_dataset")
 
-def _load_selected_scores(path: Path) -> dict[str, float]:
+
+def _load_run(path: Path) -> tuple[dict[str, float], dict]:
+    """Read selected scores and dataset fingerprints from the same snapshot."""
     data = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict) or not isinstance(data.get("results"), list):
         raise ValueError(f"{path}: expected a test.json object with a results list")
@@ -30,26 +33,17 @@ def _load_selected_scores(path: Path) -> dict[str, float]:
                 f"{path}: result row {index} selected nDCG score {score!r} is outside [0, 1]"
             )
         scores[query_id] = float(score)
-    return scores
+    return scores, {key: data[key] for key in DATASET_FIELDS if key in data}
 
 
-DATASET_FIELDS = ("dataset", "test_dataset")
-
-
-def _load_dataset_metadata(path: Path) -> dict:
-    """Return the dataset fingerprints a test.json records, if it has them."""
-    data = json.loads(path.read_text(encoding="utf-8"))
-    return {key: data[key] for key in DATASET_FIELDS if key in data}
-
-
-def _check_same_dataset(first: Path, second: Path) -> None:
+def _check_same_dataset(
+    first: Path, second: Path, first_meta: dict, second_meta: dict
+) -> None:
     """Reject runs whose recorded dataset fingerprints differ.
 
     Older summaries may lack dataset or test_dataset. A field is only compared
     when both files record it, so those runs are still compared by query ID.
     """
-    first_meta = _load_dataset_metadata(first)
-    second_meta = _load_dataset_metadata(second)
     for key in DATASET_FIELDS:
         if (
             key in first_meta
@@ -70,9 +64,12 @@ def compare_test_runs(first: Path, second: Path) -> dict:
     comparison fails. Files that lack these fields (older summaries) are
     compared by query ID only.
     """
-    first_scores = _load_selected_scores(first)
-    second_scores = _load_selected_scores(second)
-    _check_same_dataset(first, second)
+    first_scores, first_meta = _load_run(first)
+    if first == second:
+        second_scores, second_meta = first_scores, first_meta
+    else:
+        second_scores, second_meta = _load_run(second)
+    _check_same_dataset(first, second, first_meta, second_meta)
     first_ids = set(first_scores)
     second_ids = set(second_scores)
     if first_ids != second_ids:
