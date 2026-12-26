@@ -98,9 +98,7 @@ def _load_history_best(history_path: Path) -> dict:
     return best
 
 
-def _load_search_results(
-    folder: Path, out: Path, query: str, limit: int = 10
-) -> tuple[dict, list[str]]:
+def _load_search_context(folder: Path, out: Path) -> tuple[dict, Index, object]:
     history_path = out / "history.json"
     recipe_path = out / "recipe.json"
     if history_path.exists():
@@ -143,7 +141,13 @@ def _load_search_results(
         raise ValueError(f"no tuned recipe in {out}. Run rankmill tune or rankmill overnight "
                          "first, or check --out.")
     docs = read_rows(folder / "corpus.jsonl")
-    index = Index(docs)
+    return docs, Index(docs), recipe
+
+
+def _load_search_results(
+    folder: Path, out: Path, query: str, limit: int = 10
+) -> tuple[dict, list[str]]:
+    docs, index, recipe = _load_search_context(folder, out)
     return docs, index.top(index.prepare(query), recipe, k=limit)
 
 
@@ -160,6 +164,48 @@ def _no_match_message(docs: dict, query: str) -> str:
         f"No matching documents for query {_format_query(query)} "
         f"(searched {len(docs)} {label})."
     )
+
+
+def _search_explain(
+    folder: Path, out: Path, query: str, limit: int = 10, *, as_jsonl: bool = False
+) -> None:
+    from .explain import explain_search
+
+    docs, index, recipe = _load_search_context(folder, out)
+    explanations = explain_search(index, query, recipe, k=limit)
+    if as_jsonl:
+        for rank, item in enumerate(explanations, 1):
+            doc = docs[item["id"]]
+            print(
+                json.dumps(
+                    {
+                        "rank": rank,
+                        "id": item["id"],
+                        "title": doc.get("title") or doc["text"][:120],
+                        "score": item["score"],
+                        "terms": item["terms"],
+                    },
+                    ensure_ascii=False,
+                )
+            )
+        return
+    if not explanations:
+        print(_no_match_message(docs, query))
+        return
+    for item in explanations:
+        doc = docs[item["id"]]
+        title = doc.get("title") or doc["text"][:120]
+        parts = ", ".join(
+            f"{t['term']}={t['score']:.4f} (body={t['body']:.4f}, title={t['title']:.4f})"
+            for t in item["terms"]
+        )
+        print(
+            item["id"].translate(_TEXT_FIELD_ESCAPES),
+            title.translate(_TEXT_FIELD_ESCAPES),
+            f"{item['score']:.4f}",
+            parts,
+            sep="\t",
+        )
 
 
 def _search_jsonl(folder: Path, out: Path, query: str, limit: int = 10) -> None:
@@ -259,6 +305,11 @@ def main():
                 "--limit", type=_positive_int, default=10,
                 help="print at most this many results (default: 10)",
             )
+            p.add_argument(
+                "--explain",
+                action="store_true",
+                help="show per-term and per-field score contributions summing to each score",
+            )
     cmp_cmd = commands.add_parser(
         "compare",
         help="paired offline comparison of two saved test.json runs",
@@ -333,7 +384,9 @@ def main():
                 f"{stats['test_judgments']} test positive judgments."
             )
         else:
-            if args.jsonl:
+            if args.explain:
+                _search_explain(args.data, args.out, args.query, args.limit, as_jsonl=args.jsonl)
+            elif args.jsonl:
                 _search_jsonl(args.data, args.out, args.query, args.limit)
             else:
                 _search_text(args.data, args.out, args.query, args.limit)
