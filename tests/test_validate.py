@@ -37,6 +37,35 @@ class ValidateCommandTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertIn("Valid dataset", proc.stdout)
             self.assertIn("1 documents", proc.stdout)
+            self.assertEqual(proc.stderr, "")
+
+    def test_validate_warns_about_missing_and_blank_document_titles_only(self):
+        with TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            self._write_valid_dataset(data)
+            corpus = data / "corpus.jsonl"
+            with corpus.open("a", encoding="utf-8") as stream:
+                for doc in [
+                    {"_id": "missing"},
+                    {"_id": "empty", "title": ""},
+                    {"_id": "spaces", "title": " \t\u3000"},
+                ]:
+                    stream.write(json.dumps({**doc, "text": "example"}) + "\n")
+
+            proc = subprocess.run(
+                [sys.executable, "-m", "rankmill", "validate", str(data)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("4 documents", proc.stdout)
+            self.assertEqual(
+                proc.stderr.splitlines(),
+                [
+                    f"warning: {corpus}:{line} document {doc_id!r} has a blank or missing title"
+                    for line, doc_id in enumerate(["missing", "empty", "spaces"], 2)
+                ],
+            )
 
     def test_validate_checks_surrogates_without_losing_other_row_errors(self):
         with TemporaryDirectory() as tmp:

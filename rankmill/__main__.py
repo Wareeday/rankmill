@@ -268,6 +268,10 @@ def main():
     val_cmd = commands.add_parser(
         "validate",
         help="check documents, queries, and qrels and report all problems",
+        description=(
+            "Check documents, queries, and qrels. Missing or blank document titles "
+            "produce warnings without failing validation."
+        ),
     )
     val_cmd.add_argument("data", type=Path)
     args = parser.parse_args()
@@ -322,7 +326,10 @@ def main():
         elif args.command == "validate":
             from .validate import validate_dataset
 
-            problems, stats = validate_dataset(args.data)
+            warnings = []
+            problems, stats = validate_dataset(args.data, warnings=warnings)
+            for warning in warnings:
+                print(f"warning: {warning}", file=sys.stderr)
             if problems:
                 for problem in problems:
                     print(problem, file=sys.stderr)
