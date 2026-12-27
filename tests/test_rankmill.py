@@ -240,7 +240,7 @@ class ExperimentTests(unittest.TestCase):
         )
         self.assertEqual(jsonl.returncode, 0, jsonl.stderr)
         self.assertEqual(len(jsonl.stdout.splitlines()), 1)
-        for bad in ("0", "-1"):
+        for bad in ("0", "-1", "1_000", "10_0", "+10", "1000001", "9" * 5000):
             with self.subTest(bad=bad):
                 result = subprocess.run(
                     base + ["--limit", bad], capture_output=True, text=True

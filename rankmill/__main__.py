@@ -45,10 +45,32 @@ def _format_query(query: str, max_len: int = 120) -> str:
     return f'"{text}"'
 
 
+_MAX_SEARCH_LIMIT = 1_000_000
+
+
 def _positive_int(value: str) -> int:
-    number = int(value)
-    if number < 1:
-        raise argparse.ArgumentTypeError("must be a positive integer")
+    if "_" in value:
+        raise argparse.ArgumentTypeError(
+            "must be a positive integer without underscores"
+        )
+    if not value or not value.isascii() or not value.isdigit():
+        raise argparse.ArgumentTypeError(
+            f"must be a positive integer between 1 and {_MAX_SEARCH_LIMIT}"
+        )
+    stripped = value.lstrip("0")
+    if not stripped:
+        raise argparse.ArgumentTypeError(
+            f"must be a positive integer between 1 and {_MAX_SEARCH_LIMIT}"
+        )
+    if len(stripped) > len(str(_MAX_SEARCH_LIMIT)):
+        raise argparse.ArgumentTypeError(
+            f"must be at most {_MAX_SEARCH_LIMIT}"
+        )
+    number = int(stripped)
+    if number > _MAX_SEARCH_LIMIT:
+        raise argparse.ArgumentTypeError(
+            f"must be at most {_MAX_SEARCH_LIMIT}"
+        )
     return number
 
 
