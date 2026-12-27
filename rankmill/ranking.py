@@ -45,6 +45,8 @@ class Recipe:
 
 
 def tokens(text):
+    if not isinstance(text, str):
+        raise TypeError(f"text must be a string, got {type(text).__name__}")
     return re.findall(r"\w+", text.casefold())
 
 
