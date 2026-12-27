@@ -9,13 +9,25 @@ from rankmill.data import FILES, download
 
 
 class FakeResponse:
-    """Stand-in for urlopen's response: context manager with read()."""
+    """Stand-in for urlopen's response: context manager with chunked read()."""
 
-    def __init__(self, payload):
+    def __init__(self, payload, *, headers=None):
         self.payload = payload
+        self.headers = headers or {}
+        self.offset = 0
+        self.read_sizes = []
 
-    def read(self):
-        return self.payload
+    def read(self, size=-1):
+        self.read_sizes.append(size)
+        if self.offset >= len(self.payload):
+            return b""
+        if size is None or size < 0:
+            chunk = self.payload[self.offset :]
+            self.offset = len(self.payload)
+            return chunk
+        chunk = self.payload[self.offset : self.offset + size]
+        self.offset += len(chunk)
+        return chunk
 
     def __enter__(self):
         return self
@@ -104,3 +116,44 @@ class DownloadTests(unittest.TestCase):
         self.assertIn(str(self.target), str(error.exception))
         self.assertIn("not a directory", str(error.exception))
         self.assertEqual(self.target.read_text(encoding="utf-8"), "keep this")
+
+    def test_download_streams_in_chunks(self):
+        payload = make_zip(self.root)
+        response = FakeResponse(payload)
+        with mock.patch.multiple(
+            "rankmill.data",
+            urlopen=mock.Mock(return_value=response),
+            SHA256=hashlib.sha256(payload).hexdigest(),
+            DOWNLOAD_CHUNK_SIZE=64,
+        ):
+            download(self.target)
+        self.assertTrue(self.target.is_dir())
+        self.assertTrue(all(size == 64 for size in response.read_sizes))
+        self.assertGreater(len(response.read_sizes), 2)
+
+    def test_oversized_download_stops_at_cap_and_leaves_no_folder(self):
+        payload = b"x" * 1024
+        response = FakeResponse(payload)
+        with mock.patch.multiple(
+            "rankmill.data",
+            urlopen=mock.Mock(return_value=response),
+            MAX_DOWNLOAD_BYTES=100,
+            DOWNLOAD_CHUNK_SIZE=32,
+        ):
+            with self.assertRaisesRegex(ValueError, "size limit"):
+                download(self.target)
+        self.assertFalse(self.target.exists())
+        self.assertLess(response.offset, len(payload))
+        self.assertEqual([p.name for p in self.root.iterdir()], [])
+
+    def test_oversized_content_length_rejected_before_reading(self):
+        response = FakeResponse(b"x" * 1024, headers={"Content-Length": "999999999"})
+        with mock.patch.multiple(
+            "rankmill.data",
+            urlopen=mock.Mock(return_value=response),
+            MAX_DOWNLOAD_BYTES=100,
+        ):
+            with self.assertRaisesRegex(ValueError, "size limit"):
+                download(self.target)
+        self.assertEqual(response.read_sizes, [])
+        self.assertFalse(self.target.exists())
