@@ -60,5 +60,17 @@ class ReportTableAccessibilityTests(unittest.TestCase):
         self.assertNotIn("<pre", self._render(True, source))
 
 
+    def test_filters_and_search_have_visible_focus_styles(self):
+        html = self._render(False)
+        for selector in (
+            "select:focus-visible",
+            "input:focus-visible",
+            "button:focus-visible",
+            "summary:focus-visible",
+            "pre:focus-visible",
+        ):
+            with self.subTest(selector=selector):
+                self.assertIn(selector, html)
+
 if __name__ == "__main__":
     unittest.main()
