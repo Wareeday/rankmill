@@ -29,3 +29,12 @@ class TokenizationTests(unittest.TestCase):
 
     def test_repeated_whitespace_does_not_create_empty_tokens(self):
         self.assertEqual(tokens("  Alpha\t\tBeta\n  Alpha  "), ["alpha", "beta", "alpha"])
+
+    def test_rejects_non_string_input_clearly(self):
+        for bad in (None, 123, 3.14, b"hello", ["hello"]):
+            with self.subTest(value=bad):
+                with self.assertRaises(TypeError) as caught:
+                    tokens(bad)
+                message = str(caught.exception)
+                self.assertIn("string", message)
+                self.assertIn(type(bad).__name__, message)
