@@ -308,3 +308,31 @@ class ExperimentTests(unittest.TestCase):
             with self.subTest(field=field):
                 with self.assertRaisesRegex(ValueError, field):
                     Recipe(**{field: 1e308})
+
+    def test_impossible_hours_and_trials_rejected_before_indexing(self):
+        import subprocess
+        import sys
+
+        missing_data = self.root / "does-not-exist"
+        cases = [
+            (["overnight", str(missing_data), "--hours", "0"], "--hours"),
+            (["overnight", str(missing_data), "--hours", "-1"], "--hours"),
+            (["overnight", str(missing_data), "--hours", "nan"], "--hours"),
+            (["overnight", str(missing_data), "--hours", "inf"], "--hours"),
+            (["overnight", str(missing_data), "--hours", "100000"], "--hours"),
+            (["overnight", str(missing_data), "--trials", "0"], "--trials"),
+            (["overnight", str(missing_data), "--trials", "-5"], "--trials"),
+            (["overnight", str(missing_data), "--trials", "10000000"], "--trials"),
+            (["tune", str(missing_data), "--trials", "0"], "--trials"),
+            (["tune", str(missing_data), "--trials", "-5"], "--trials"),
+            (["tune", str(missing_data), "--trials", "10000000"], "--trials"),
+        ]
+        for args, flag in cases:
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    [sys.executable, "-m", "rankmill", *args],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(flag, result.stderr)
