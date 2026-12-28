@@ -113,34 +113,46 @@ class CompareTestRunsTests(unittest.TestCase):
     def test_accepts_matching_dataset_metadata(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            meta = {"dataset": "train-a", "test_dataset": "test-a"}
+            meta = {"dataset": "a" * 64, "test_dataset": "c" * 64}
             first = self._write_with_metadata(root / "a.json", meta)
-            second = self._write_with_metadata(root / "b.json", meta)
+            second = self._write_with_metadata(root / "b.json", {**meta, "dataset": "A" * 64})
             self.assertEqual(compare_test_runs(first, second)["queries"], 2)
 
     def test_rejects_runs_from_different_datasets(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             first = self._write_with_metadata(
-                root / "a.json", {"dataset": "train-a", "test_dataset": "test-a"}
+                root / "a.json", {"dataset": "a" * 64, "test_dataset": "c" * 64}
             )
             other_train = self._write_with_metadata(
-                root / "b.json", {"dataset": "train-b", "test_dataset": "test-a"}
+                root / "b.json", {"dataset": "b" * 64, "test_dataset": "c" * 64}
             )
             other_test = self._write_with_metadata(
-                root / "c.json", {"dataset": "train-a", "test_dataset": "test-b"}
+                root / "c.json", {"dataset": "a" * 64, "test_dataset": "d" * 64}
             )
             with self.assertRaisesRegex(ValueError, "mismatched dataset:"):
                 compare_test_runs(first, other_train)
             with self.assertRaisesRegex(ValueError, "mismatched test_dataset:"):
                 compare_test_runs(first, other_test)
 
+    def test_rejects_malformed_fingerprint_even_without_a_comparable_field(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            legacy = self._write_with_metadata(root / "legacy.json", {})
+            for field in ("dataset", "test_dataset"):
+                for value in (None, ["a" * 64], "", "a" * 63, "g" * 64):
+                    with self.subTest(field=field, value=value):
+                        bad = self._write_with_metadata(root / "bad.json", {field: value})
+                        for pair in ((bad, legacy), (legacy, bad), (bad, bad)):
+                            with self.assertRaisesRegex(ValueError, f"bad[.]json.*{field}"):
+                                compare_test_runs(*pair)
+
     def test_missing_dataset_metadata_is_compared_by_query_id(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             old = self._write_with_metadata(root / "old.json", {})
             new = self._write_with_metadata(
-                root / "new.json", {"dataset": "train-a", "test_dataset": "test-a"}
+                root / "new.json", {"dataset": "a" * 64, "test_dataset": "c" * 64}
             )
             self.assertEqual(compare_test_runs(old, new)["queries"], 2)
             self.assertEqual(compare_test_runs(old, old)["queries"], 2)

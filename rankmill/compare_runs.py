@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 from pathlib import Path
 from statistics import fmean
 
@@ -51,10 +52,15 @@ def _check_same_dataset(first: Path, second: Path) -> None:
     first_meta = _load_dataset_metadata(first)
     second_meta = _load_dataset_metadata(second)
     for key in DATASET_FIELDS:
+        for path, meta in ((first, first_meta), (second, second_meta)):
+            if key in meta and (
+                not isinstance(meta[key], str) or not re.fullmatch(r"[0-9a-fA-F]{64}", meta[key])
+            ):
+                raise ValueError(f"{path}: invalid {key} fingerprint; expected 64 hex digits")
         if (
             key in first_meta
             and key in second_meta
-            and first_meta[key] != second_meta[key]
+            and first_meta[key].lower() != second_meta[key].lower()
         ):
             raise ValueError(
                 f"mismatched {key}: {first} and {second} record different values "
