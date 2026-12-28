@@ -220,6 +220,50 @@ class ExperimentTests(unittest.TestCase):
         compare(self.root, self.run)
         self.assertIn("&lt;script&gt;blue", (self.run / "report.html").read_text())
 
+    def test_tune_cli_rejects_unknown_query_id(self):
+        import subprocess
+        import sys
+
+        qrels = self.root / "qrels/train.tsv"
+        qrels.write_text(self.header + "q999\t0\t1\n")
+        result = subprocess.run(
+            [
+                sys.executable, "-m", "rankmill", "tune", str(self.root),
+                "--out", str(self.run), "--trials", "1", "--seed", "42",
+            ],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(str(qrels), result.stderr)
+        self.assertIn("q999", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse((self.run / "run.json").exists())
+        self.assertFalse((self.run / "recipe.json").exists())
+
+    def test_holdout_cli_rejects_unknown_document_id(self):
+        import subprocess
+        import sys
+
+        cli = [sys.executable, "-m", "rankmill"]
+        target = [str(self.root), "--out", str(self.run)]
+        tuned = subprocess.run(
+            [*cli, "tune", *target, "--trials", "1", "--seed", "42"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(tuned.returncode, 0, tuned.stderr)
+
+        qrels = self.root / "qrels/test.tsv"
+        qrels.write_text(self.header + "1\td999\t1\n")
+        result = subprocess.run(
+            [*cli, "test", *target], capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(str(qrels), result.stderr)
+        self.assertIn("d999", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse((self.run / "test.json").exists())
+        self.assertFalse((self.run / "report.html").exists())
+
     def test_search_limit_option(self):
         import subprocess
         import sys
