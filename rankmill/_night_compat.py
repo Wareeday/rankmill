@@ -13,4 +13,8 @@ TUNE_FALLBACK_ENGINE = "b2e0009a2fcfec778e42b20ab5fda3a1809294552b7ede522bf0c700
 # Successive input-validation and fetch changes did not alter trial data.
 PRE_PROGRESS_ENGINE = "f53b3e840646d2792a17ddffa773f9f3d6c3a7b3e8ac653280144fbda3fea32f"
 PRE_SURROGATE_ENGINE = "a59b86a6c485a55306ba4e01ad4ee00efe3ff134a26f28a7de116d70be1cce3c"
-PROGRESS_ENGINE = "448812536077cfaf17200da67eccbab456c678e5041a5146b04f5f2a4f41ac34"
+# Including data.py in the tune engine id does not alter overnight trial
+# data (the checkpoint digest already hashed data.py), so the previous
+# progress engine remains resumable.
+PRE_DATA_HASH_ENGINE = "448812536077cfaf17200da67eccbab456c678e5041a5146b04f5f2a4f41ac34"
+PROGRESS_ENGINE = "2705781baba6d6ab032a1e3d8a6b6a0711c0a25d8a0ae1b28e8294d3b968bc06"

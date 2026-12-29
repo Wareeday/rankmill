@@ -13,6 +13,7 @@ from time import monotonic
 from ._night_compat import (
     BOUNDED_CACHE_ENGINE,
     LEGACY_DEFAULT_ENGINE,
+    PRE_DATA_HASH_ENGINE,
     PRE_PROGRESS_ENGINE,
     PRE_SURROGATE_ENGINE,
     PROGRESS_ENGINE,
@@ -104,6 +105,7 @@ def checkpoint(db, folder, seed, *, low_memory=False):
             and (
                 saved == {**meta, "engine": PRE_PROGRESS_ENGINE}
                 or saved == {**meta, "engine": PRE_SURROGATE_ENGINE}
+                or saved == {**meta, "engine": PRE_DATA_HASH_ENGINE}
             )
         )
         if saved != meta and not compatible and not same_search:
