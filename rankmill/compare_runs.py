@@ -1,5 +1,6 @@
 """Offline paired comparison of two saved test.json evaluation runs."""
 
+import csv
 import json
 import math
 from pathlib import Path
@@ -63,7 +64,7 @@ def _check_same_dataset(first: Path, second: Path) -> None:
             )
 
 
-def compare_test_runs(first: Path, second: Path) -> dict:
+def compare_test_runs(first: Path, second: Path, *, csv_path: Path | None = None) -> dict:
     """Compare two saved test.json files evaluated on the same dataset and judgments.
 
     When both files record dataset or test_dataset and the values differ, the
@@ -83,6 +84,12 @@ def compare_test_runs(first: Path, second: Path) -> dict:
             "compare runs evaluated on the same dataset and judgments"
         )
     deltas = [second_scores[qid] - first_scores[qid] for qid in first_scores]
+    if csv_path is not None:
+        with csv_path.open("x", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["query_id", "first_ndcg", "second_ndcg", "delta"])
+            for qid, delta in zip(first_scores, deltas):
+                writer.writerow([qid, first_scores[qid], second_scores[qid], delta])
     wins = sum(delta > 0 for delta in deltas)
     losses = sum(delta < 0 for delta in deltas)
     ties = len(deltas) - wins - losses

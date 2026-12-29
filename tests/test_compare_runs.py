@@ -1,3 +1,4 @@
+import csv
 import json
 import subprocess
 import sys
@@ -144,6 +145,31 @@ class CompareTestRunsTests(unittest.TestCase):
             )
             self.assertEqual(compare_test_runs(old, new)["queries"], 2)
             self.assertEqual(compare_test_runs(old, old)["queries"], 2)
+
+    def test_cli_csv_pairs_queries_in_first_run_order(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = _write_test_json(root / "a.json", [
+                {"id": "q,2", "selected": 0.75}, {"id": "q1", "selected": 0.25},
+            ])
+            second = _write_test_json(root / "b.json", [
+                {"id": "q1", "selected": 0.5}, {"id": "q,2", "selected": 0.25},
+            ])
+            output = root / "scores.csv"
+            proc = subprocess.run(
+                [sys.executable, "-m", "rankmill", "compare", str(first), str(second),
+                 "--csv", str(output)],
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(json.loads(proc.stdout)["queries"], 2)
+            with output.open(encoding="utf-8", newline="") as stream:
+                self.assertEqual(list(csv.reader(stream)), [
+                    ["query_id", "first_ndcg", "second_ndcg", "delta"],
+                    ["q,2", "0.75", "0.25", "-0.5"],
+                    ["q1", "0.25", "0.5", "0.25"],
+                ])
+            with self.assertRaises(FileExistsError):
+                compare_test_runs(first, second, csv_path=first)
 
     def test_cli_compare_outputs_json_summary(self):
         with TemporaryDirectory() as tmp:
