@@ -67,10 +67,16 @@ class SplitCheckTests(unittest.TestCase):
 
     def test_disjoint_splits_and_a_missing_test_file_still_tune(self):
         self.qrels([(0, 1)], [(1, 1)])
-        self.assertEqual(self.run_cli("tune"), (0, ""))
+        self.assertEqual(
+            self.run_cli("tune"),
+            (0, "dataset: 1 documents, 8 queries, 1 train qrels, 1 test qrels\n"),
+        )
         (self.root / "qrels/test.tsv").unlink()
         self.out = self.root / "second"
-        self.assertEqual(self.run_cli("tune"), (0, ""))
+        self.assertEqual(
+            self.run_cli("tune"),
+            (0, "dataset: 1 documents, 8 queries, 1 train qrels, 0 test qrels\n"),
+        )
 
 
 if __name__ == "__main__":

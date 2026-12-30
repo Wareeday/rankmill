@@ -195,7 +195,12 @@ class SearchJsonlTests(unittest.TestCase):
                     output = self._run_cli(
                         "search", str(self.data), query, "--out", str(self.out), "--jsonl"
                     )
-                self.assertEqual(stderr.getvalue(), warning)
+                # stderr also carries the dataset summary line; the warning
+                # itself must appear only there, never on stdout.
+                self.assertEqual(
+                    stderr.getvalue(),
+                    "dataset: 3 documents, 1 queries, 2 train qrels, 0 test qrels\n" + warning,
+                )
                 self.assertEqual(bool(output), not warning)
 
     def test_empty_and_punctuation_queries_print_clear_messages(self):
