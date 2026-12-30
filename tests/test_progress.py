@@ -62,3 +62,25 @@ class ProgressTests(unittest.TestCase):
             self.assertEqual(reads[1]["best_trial"], leader["trial"])
             self.assertEqual(reads[1]["training_ndcg_at_10"], leader["ndcg"])
             self.assertEqual(reads[1]["training_recall_at_10"], leader["recall"])
+
+    def test_malformed_json_snapshot_reports_path_line_and_column(self):
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp)
+            snapshot = out / "progress.json"
+            snapshot.write_text('{\n  "completed_trials": 2,\n  "best": bad\n}\n', encoding="utf-8")
+            result = progress(out)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(str(snapshot), result.stderr)
+            self.assertIn("line 3", result.stderr)
+            self.assertIn("column 11", result.stderr)
+
+    def test_non_object_json_snapshot_reports_path_and_type(self):
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp)
+            snapshot = out / "progress.json"
+            snapshot.write_text("[1, 2, 3]\n", encoding="utf-8")
+            result = progress(out)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(str(snapshot), result.stderr)
+            self.assertIn("JSON object", result.stderr)
+            self.assertIn("list", result.stderr)

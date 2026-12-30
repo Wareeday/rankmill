@@ -287,9 +287,26 @@ def main():
         elif args.command == "progress":
             snapshot = args.out / "progress.json"
             try:
-                data = json.loads(snapshot.read_text(encoding="utf-8"))
+                raw = snapshot.read_text(encoding="utf-8")
             except FileNotFoundError:
                 raise ValueError(f"no overnight progress snapshot at {snapshot}") from None
+            except UnicodeDecodeError as error:
+                raise ValueError(
+                    f"invalid progress snapshot {snapshot}: "
+                    f"invalid UTF-8 at byte {error.start} ({error.reason})"
+                ) from None
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError as error:
+                raise ValueError(
+                    f"invalid progress snapshot {snapshot}: {error.msg} "
+                    f"(line {error.lineno}, column {error.colno})"
+                ) from None
+            if not isinstance(data, dict):
+                raise ValueError(
+                    f"invalid progress snapshot {snapshot}: expected a JSON object, "
+                    f"got {type(data).__name__}"
+                )
             print(json.dumps(data, indent=2))
         elif args.command == "tune":
             from .split_check import check_split
