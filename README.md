@@ -140,7 +140,7 @@ q2	d2	1
 
 Use distinct query IDs across splits. Each evaluated query needs a positive integer judgment. Within a TSV file, Rankmill ignores repeated judgments for the same query and document if their scores agree. Different scores for the same pair raise an error, even if one score is zero.
 
-Change "return window" to "returns window" to see the effect of literal token matching. The tokenizer case-folds Unicode word sequences and uses unique query terms. There is no stemming. The in-memory index and cached per-query postings suit small to medium collections.
+Change "return window" to "returns window" to see the effect of literal token matching. The tokenizer normalizes Unicode to NFC, case-folds word sequences, and uses unique query terms. Canonically equivalent text matches consistently without changing the original text for display. This changes scoring for decomposed accents, so use a new output directory for runs created before NFC normalization. There is no stemming. The in-memory index and cached per-query postings suit small to medium collections.
 
 ```sh
 rankmill tune mydata --out runs/store --trials 16
