@@ -47,11 +47,7 @@ class ProgressTests(unittest.TestCase):
                 overnight(DATA, out, 1, 2, 42)
             self.assertEqual(reads[0]["completed_trials"], 2)
 
-            # Simulate a checkpoint written by the revision before this change.
-            with closing(sqlite3.connect(out / "night.sqlite")) as db, db:
-                saved = json.loads(db.execute("SELECT metadata FROM settings").fetchone()[0])
-                saved["engine"] = PRE_PROGRESS_ENGINE
-                db.execute("UPDATE settings SET metadata=?", (json.dumps(saved),))
+            # A same-engine resume restores the progress snapshot.
             (out / "progress.json").unlink()
             with patch("rankmill.night.compare_run", side_effect=observe):
                 overnight(DATA, out, 1, 3, 42)
@@ -62,3 +58,30 @@ class ProgressTests(unittest.TestCase):
             self.assertEqual(reads[1]["best_trial"], leader["trial"])
             self.assertEqual(reads[1]["training_ndcg_at_10"], leader["ndcg"])
             self.assertEqual(reads[1]["training_recall_at_10"], leader["recall"])
+
+    def test_pre_normalization_checkpoint_cannot_resume(self):
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp)
+            with patch("rankmill.night.compare_run"):
+                overnight(DATA, out, 1, 2, 42)
+
+            # The historical compatibility bridge must not mix scores from
+            # before NFC tokenization with scores from this engine.
+            with closing(sqlite3.connect(out / "night.sqlite")) as db, db:
+                saved = json.loads(db.execute("SELECT metadata FROM settings").fetchone()[0])
+                current_engine = saved["engine"]
+                saved["engine"] = PRE_PROGRESS_ENGINE
+                db.execute("UPDATE settings SET metadata=?", (json.dumps(saved),))
+            with self.assertRaisesRegex(ValueError, "fresh output directory"):
+                overnight(DATA, out, 1, 3, 42)
+
+            # Exercise the historical, exact-ID bridge without changing the
+            # checkpoint hash or the production allow-list.
+            with patch("rankmill.night.PROGRESS_ENGINE", current_engine), \
+                    patch("rankmill.night.compare_run"):
+                overnight(DATA, out, 1, 3, 42)
+            with closing(sqlite3.connect(out / "night.sqlite")) as db:
+                self.assertEqual(
+                    json.loads(db.execute("SELECT metadata FROM settings").fetchone()[0]),
+                    saved,
+                )
