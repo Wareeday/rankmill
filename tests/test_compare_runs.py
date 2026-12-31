@@ -159,8 +159,8 @@ class CompareTestRunsTests(unittest.TestCase):
     def test_reads_each_run_once(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            first = self._write_with_metadata(root / "a.json", {"dataset": "train"})
-            second = self._write_with_metadata(root / "b.json", {"dataset": "train"})
+            first = self._write_with_metadata(root / "a.json", {"dataset": "a" * 64})
+            second = self._write_with_metadata(root / "b.json", {"dataset": "a" * 64})
             for other, expected in [(second, [first, second]), (first, [first])]:
                 with self.subTest(other=other), patch.object(
                     Path, "read_text", autospec=True, side_effect=Path.read_text
