@@ -6,7 +6,11 @@ import re
 from pathlib import Path
 from statistics import fmean
 
+import numpy as np
+
+
 DATASET_FIELDS = ("dataset", "test_dataset")
+BOOTSTRAP_RESAMPLES = 2000
 
 
 def _load_run(path: Path) -> tuple[dict[str, float], dict]:
@@ -63,13 +67,16 @@ def _check_same_dataset(
             )
 
 
-def compare_test_runs(first: Path, second: Path) -> dict:
+def compare_test_runs(first: Path, second: Path, *, seed: int = 42) -> dict:
     """Compare two saved test.json files evaluated on the same dataset and judgments.
 
     When both files record dataset or test_dataset and the values differ, the
     comparison fails. Files that lack these fields (older summaries) are
-    compared by query ID only.
+    compared by query ID only. The paired percentile bootstrap resamples
+    per-query differences and reports a 95% interval.
     """
+    if isinstance(seed, bool) or not isinstance(seed, int) or seed < 0:
+        raise ValueError("bootstrap seed must be a nonnegative integer")
     first_scores, first_meta = _load_run(first)
     if first == second:
         second_scores, second_meta = first_scores, first_meta
@@ -85,7 +92,11 @@ def compare_test_runs(first: Path, second: Path) -> dict:
             f"mismatched query sets ({only_first} only in {first}, {only_second} only in {second}); "
             "compare runs evaluated on the same dataset and judgments"
         )
-    deltas = [second_scores[qid] - first_scores[qid] for qid in first_scores]
+    # Stable query order makes the seeded bootstrap independent of input row order.
+    deltas = [second_scores[qid] - first_scores[qid] for qid in sorted(first_ids)]
+    rng = np.random.default_rng(seed)
+    values = np.array(deltas)
+    bootstrap = [rng.choice(values, size=len(values)).mean() for _ in range(BOOTSTRAP_RESAMPLES)]
     wins = sum(delta > 0 for delta in deltas)
     losses = sum(delta < 0 for delta in deltas)
     ties = len(deltas) - wins - losses
@@ -94,6 +105,9 @@ def compare_test_runs(first: Path, second: Path) -> dict:
         "first_ndcg": fmean(first_scores.values()),
         "second_ndcg": fmean(second_scores.values()),
         "delta": fmean(deltas),
+        "interval": np.quantile(bootstrap, [0.025, 0.975]).tolist(),
+        "bootstrap_resamples": BOOTSTRAP_RESAMPLES,
+        "bootstrap_seed": seed,
         "wins": wins,
         "losses": losses,
         "ties": ties,
