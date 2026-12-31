@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from rankmill.compare_runs import compare_test_runs
 
@@ -109,6 +110,19 @@ class CompareTestRunsTests(unittest.TestCase):
             encoding="utf-8",
         )
         return path
+
+    def test_reads_each_run_once(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = self._write_with_metadata(root / "a.json", {"dataset": "train"})
+            second = self._write_with_metadata(root / "b.json", {"dataset": "train"})
+            for other, expected in [(second, [first, second]), (first, [first])]:
+                with self.subTest(other=other), patch.object(
+                    Path, "read_text", autospec=True, side_effect=Path.read_text
+                ) as read:
+                    summary = compare_test_runs(first, other)
+                    self.assertCountEqual([call.args[0] for call in read.call_args_list], expected)
+                    self.assertEqual(summary["ties"], 2)
 
     def test_accepts_matching_dataset_metadata(self):
         with TemporaryDirectory() as tmp:
