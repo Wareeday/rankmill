@@ -46,6 +46,51 @@ class CompareTestRunsTests(unittest.TestCase):
             self.assertAlmostEqual(summary["first_ndcg"], 0.7, places=9)
             self.assertAlmostEqual(summary["second_ndcg"], 0.7, places=9)
 
+    def test_paired_bootstrap_is_seeded_and_order_independent(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = [{"id": "q1", "selected": 0.25}, {"id": "q2", "selected": 0.75}]
+            b = [{"id": "q2", "selected": 0.5}, {"id": "q1", "selected": 0.75}]
+            first = _write_test_json(root / "a.json", a)
+            second = _write_test_json(root / "b.json", b)
+            summary = compare_test_runs(first, second, seed=17)
+            # Each bootstrap sample consists of two paired differences from
+            # {-0.25, 0.5}; the two extreme means each occur with probability 1/4.
+            self.assertEqual(summary["interval"], [-0.25, 0.5])
+            self.assertEqual(summary["bootstrap_resamples"], 2000)
+            self.assertEqual(summary["bootstrap_seed"], 17)
+            self.assertEqual(summary, compare_test_runs(first, second, seed=17))
+            _write_test_json(first, list(reversed(a)))
+            _write_test_json(second, list(reversed(b)))
+            self.assertEqual(summary, compare_test_runs(first, second, seed=17))
+
+    def test_paired_bootstrap_preserves_constant_differences(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = _write_test_json(root / "a.json", [
+                {"id": "q1", "selected": 0.0}, {"id": "q2", "selected": 0.5},
+            ])
+            second = _write_test_json(root / "b.json", [
+                {"id": "q1", "selected": 0.25}, {"id": "q2", "selected": 0.75},
+            ])
+            self.assertEqual(compare_test_runs(first, second)["interval"], [0.25, 0.25])
+            self.assertEqual(compare_test_runs(first, first)["interval"], [0.0, 0.0])
+
+    def test_rejects_invalid_bootstrap_seed(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = _write_test_json(root / "a.json", [{"id": "q1", "selected": 0.5}])
+            for seed in (-1, False, 1.5, "17"):
+                with self.subTest(seed=seed):
+                    with self.assertRaisesRegex(ValueError, "bootstrap seed must be a nonnegative integer"):
+                        compare_test_runs(first, first, seed=seed)
+            proc = subprocess.run(
+                [sys.executable, "-m", "rankmill", "compare", str(first), str(first), "--seed", "-1"],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("bootstrap seed must be a nonnegative integer", proc.stderr)
+
     def test_rejects_mismatched_query_sets(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -183,7 +228,7 @@ class CompareTestRunsTests(unittest.TestCase):
                 [{"id": "q2", "selected": 0.8}, {"id": "q1", "selected": 0.6}],
             )
             proc = subprocess.run(
-                [sys.executable, "-m", "rankmill", "compare", str(first), str(second)],
+                [sys.executable, "-m", "rankmill", "compare", str(first), str(second), "--seed", "17"],
                 capture_output=True,
                 text=True,
                 check=True,
@@ -194,3 +239,7 @@ class CompareTestRunsTests(unittest.TestCase):
             self.assertEqual(payload["losses"], 0)
             self.assertEqual(payload["ties"], 1)
             self.assertAlmostEqual(payload["delta"], 0.2, places=9)
+            self.assertEqual(payload["bootstrap_seed"], 17)
+            self.assertEqual(payload["bootstrap_resamples"], 2000)
+            self.assertAlmostEqual(payload["interval"][0], 0.0)
+            self.assertAlmostEqual(payload["interval"][1], 0.4)
