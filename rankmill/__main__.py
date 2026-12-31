@@ -305,6 +305,8 @@ def main():
     )
     cmp_cmd.add_argument("first", type=Path, help="baseline run test.json")
     cmp_cmd.add_argument("second", type=Path, help="candidate run test.json")
+    cmp_cmd.add_argument("--seed", type=int, default=42,
+                         help="bootstrap seed (default: 42)")
     val_cmd = commands.add_parser(
         "validate",
         help="check documents, queries, and qrels and report all problems",
@@ -361,7 +363,7 @@ def main():
         elif args.command == "compare":
             from .compare_runs import compare_test_runs
 
-            print(json.dumps(compare_test_runs(args.first, args.second), indent=2))
+            print(json.dumps(compare_test_runs(args.first, args.second, seed=args.seed), indent=2))
         elif args.command == "validate":
             from .validate import validate_dataset
 
