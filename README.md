@@ -156,7 +156,7 @@ To run an offline paired comparison between two saved `test.json` files, use `ra
 rankmill compare runs/run-a/test.json runs/run-b/test.json
 ```
 
-Both `test.json` files must be evaluated on the **same dataset and judgments**; `compare` matches rows by query ID and rejects missing, duplicate, or mismatched query IDs. When both files record `dataset` or `test_dataset` fingerprints and a fingerprint differs, `compare` fails and names the mismatched field. Each recorded fingerprint must contain 64 hexadecimal digits. Older summaries without these fields are still compared by query ID alone.
+Both `test.json` files must be evaluated on the **same dataset and judgments**; `compare` matches rows by query ID and rejects missing, duplicate, or mismatched query IDs. When both files record `dataset` or `test_dataset` fingerprints and a fingerprint differs, `compare` fails and names the mismatched field. Each recorded fingerprint must contain 64 hexadecimal digits. Older summaries without these fields are still compared by query ID alone. The JSON summary includes the mean difference (candidate minus baseline), a paired 95% percentile bootstrap `interval`, `bootstrap_resamples` (2000), and `bootstrap_seed` (42 by default). Each bootstrap sample resamples query-level score differences with replacement; use `--seed 17` to select a different reproducible seed. The interval describes uncertainty over the evaluated queries, not variation across training runs.
 
 ## Apply the recipe to new documents
 
