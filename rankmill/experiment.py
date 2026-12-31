@@ -53,10 +53,13 @@ def metrics(ranked, labels):
     def dcg(values):
         return sum(v / math.log2(i + 2) for i, v in enumerate(values))
 
+    # A grade of 0 means judged and not relevant: it must not dilute
+    # recall, which counts how many relevant documents were found.
+    relevant = sum(1 for grade in labels.values() if grade > 0)
     ideal_dcg = dcg(ideal)
-    if not labels or ideal_dcg == 0:
+    if not relevant or ideal_dcg == 0:
         return 0.0, 0.0
-    return dcg(gains) / ideal_dcg, sum(g > 0 for g in gains) / len(labels)
+    return dcg(gains) / ideal_dcg, sum(g > 0 for g in gains) / relevant
 
 
 def evaluate(index, features, labels, recipe):
@@ -96,7 +99,9 @@ def save(path, data):
 
 
 def engine_id():
-    files = ("ranking.py", "strategy.py", "experiment.py")
+    # data.py decides how corpus rows and qrels are parsed, so a change
+    # there can change the training labels: old runs must not resume.
+    files = ("ranking.py", "strategy.py", "experiment.py", "data.py")
     digest = hashlib.sha256()
     for name in files:
         digest.update(Path(__file__).with_name(name).read_bytes())

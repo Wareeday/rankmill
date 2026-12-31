@@ -140,7 +140,7 @@ q2	d2	1
 
 Use distinct query IDs across splits. Each evaluated query needs a positive integer judgment. Within a TSV file, Rankmill ignores repeated judgments for the same query and document if their scores agree. Different scores for the same pair raise an error, even if one score is zero.
 
-Change "return window" to "returns window" to see the effect of literal token matching. The tokenizer case-folds Unicode word sequences and uses unique query terms. There is no stemming. The in-memory index and cached per-query postings suit small to medium collections.
+Change "return window" to "returns window" to see the effect of literal token matching. The tokenizer normalizes Unicode to NFC, case-folds word sequences, and uses unique query terms. Canonically equivalent text matches consistently without changing the original text for display. This changes scoring for decomposed accents, so use a new output directory for runs created before NFC normalization. There is no stemming. The in-memory index and cached per-query postings suit small to medium collections.
 
 ```sh
 rankmill tune mydata --out runs/store --trials 16
@@ -148,7 +148,7 @@ rankmill tune mydata --out runs/store --trials 64
 rankmill test mydata --out runs/store
 ```
 
-The second invocation resumes to 64 total trials. If the cap is at or below the saved count, both tuning modes report how many trials have finished and how to raise the cap. They still export the best recipe without running more trials. Use a separate output directory per concurrent experiment or code change. Compare on test data after selecting your strategy. Re-run test after extending a run to refresh the report.
+The second invocation resumes to 64 total trials. If the cap is at or below the saved count, both tuning modes report how many trials have finished and how to raise the cap. They still export the best recipe without running more trials. `tune` warns when there are fewer training queries than trials, because the best recipe may then fit only those queries. The run continues. Use a separate output directory per concurrent experiment or code change. Compare on test data after selecting your strategy. Re-run test after extending a run to refresh the report.
 
 To run an offline paired comparison between two saved `test.json` files, use `rankmill compare`:
 
@@ -156,7 +156,7 @@ To run an offline paired comparison between two saved `test.json` files, use `ra
 rankmill compare runs/run-a/test.json runs/run-b/test.json
 ```
 
-Both `test.json` files must be evaluated on the **same dataset and judgments**; `compare` matches rows by query ID and rejects missing, duplicate, or mismatched query IDs. When both files record `dataset` or `test_dataset` fingerprints and a fingerprint differs, `compare` fails and names the mismatched field. Older summaries without these fields are still compared by query ID alone.
+Both `test.json` files must be evaluated on the **same dataset and judgments**; `compare` matches rows by query ID and rejects missing, duplicate, or mismatched query IDs. When both files record `dataset` or `test_dataset` fingerprints and a fingerprint differs, `compare` fails and names the mismatched field. Each recorded fingerprint must contain 64 hexadecimal digits. Older summaries without these fields are still compared by query ID alone.
 
 ## Apply the recipe to new documents
 

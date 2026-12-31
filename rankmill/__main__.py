@@ -2,6 +2,7 @@ import argparse
 from dataclasses import fields
 from importlib import metadata
 import json
+import math
 from pathlib import Path
 import sys
 import unicodedata
@@ -45,11 +46,50 @@ def _format_query(query: str, max_len: int = 120) -> str:
     return f'"{text}"'
 
 
+_MAX_HOURS = 8760.0
+_MAX_TRIALS = 1_000_000
+
+
 def _positive_int(value: str) -> int:
     number = int(value)
     if number < 1:
         raise argparse.ArgumentTypeError("must be a positive integer")
     return number
+
+
+def _positive_hours(value: str) -> float:
+    if "_" in value:
+        raise argparse.ArgumentTypeError("must be a positive number without underscores")
+    try:
+        number = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"must be a positive number up to {_MAX_HOURS:g}"
+        ) from None
+    if not math.isfinite(number) or number <= 0:
+        raise argparse.ArgumentTypeError("must be a finite positive number")
+    if number > _MAX_HOURS:
+        raise argparse.ArgumentTypeError(f"must be at most {_MAX_HOURS:g} hours")
+    return number
+
+
+def _positive_trials(value: str) -> int:
+    if "_" in value:
+        raise argparse.ArgumentTypeError(
+            "must be a positive integer without underscores"
+        )
+    if not value or not value.isascii() or not value.isdigit():
+        raise argparse.ArgumentTypeError(
+            f"must be a positive integer between 1 and {_MAX_TRIALS}"
+        )
+    stripped = value.lstrip("0")
+    if not stripped:
+        raise argparse.ArgumentTypeError(
+            f"must be a positive integer between 1 and {_MAX_TRIALS}"
+        )
+    if len(stripped) > len(str(_MAX_TRIALS)) or int(stripped) > _MAX_TRIALS:
+        raise argparse.ArgumentTypeError(f"must be at most {_MAX_TRIALS}")
+    return int(stripped)
 
 
 def _load_history_best(history_path: Path) -> dict:
@@ -212,10 +252,10 @@ def main():
     night.add_argument("data", type=Path)
     night.add_argument("--out", type=Path, default=Path("runs/night"))
     night.add_argument(
-        "--hours", type=float, default=8, help="search time per invocation"
+        "--hours", type=_positive_hours, default=8, help="search time per invocation"
     )
     night.add_argument(
-        "--trials", type=int, help="cap total trials, including previous runs"
+        "--trials", type=_positive_trials, help="cap total trials, including previous runs"
     )
     night.add_argument("--seed", type=int, default=42)
     night.add_argument(
@@ -237,7 +277,7 @@ def main():
         p.add_argument("data", type=Path)
         p.add_argument("--out", type=Path, default=Path("runs/default"))
         if command == "tune":
-            p.add_argument("--trials", type=int, default=32)
+            p.add_argument("--trials", type=_positive_trials, default=32)
             p.add_argument("--seed", type=int, default=42)
             p.add_argument(
                 "--min-baseline-recall", action="store_true",
@@ -292,6 +332,7 @@ def main():
                 raise ValueError(f"no overnight progress snapshot at {snapshot}") from None
             print(json.dumps(data, indent=2))
         elif args.command == "tune":
+            from .size_check import warn_if_small
             from .split_check import check_split
             from .tune_lock import tune_lock
 
@@ -299,6 +340,8 @@ def main():
             # check_split may return without reading JSONL when test qrels are absent.
             # Validate before the lock can create files in --out.
             check_input_unicode(args.data)
+            warn_if_small(args.data, args.trials)
+            # Keep the scoring modules byte-identical so old runs can resume.
             with tune_lock(args.out):
                 if args.min_baseline_recall:
                     from .recall_tune import tune_recall

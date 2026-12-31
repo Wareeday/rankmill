@@ -16,6 +16,10 @@ FILES = ("corpus.jsonl", "queries.jsonl", "qrels/train.tsv", "qrels/test.tsv")
 # Relevance grades are small in every public qrels (TREC uses 0-3); anything
 # larger is a malformed row that would overflow nDCG's gain arithmetic later.
 MAX_GRADE = 1_000_000
+# SciFact's zip is ~2.7 MiB; cap streamed downloads so an unexpected response
+# cannot exhaust memory or disk.
+MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024
+DOWNLOAD_CHUNK_SIZE = 64 * 1024
 
 
 def download(folder: Path):
@@ -29,9 +33,29 @@ def download(folder: Path):
     folder.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=folder.parent) as tmp:
         archive = Path(tmp) / "scifact.zip"
-        with urlopen(URL, timeout=60) as response:
-            archive.write_bytes(response.read())
-        if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA256:
+        digest = hashlib.sha256()
+        total = 0
+        with urlopen(URL, timeout=60) as response, archive.open("wb") as stream:
+            headers = getattr(response, "headers", None)
+            content_length = headers.get("Content-Length") if headers else None
+            if content_length is not None:
+                try:
+                    declared = int(content_length)
+                except ValueError:
+                    declared = None
+                if declared is not None and declared > MAX_DOWNLOAD_BYTES:
+                    raise ValueError(
+                        f"SciFact download exceeded size limit of {MAX_DOWNLOAD_BYTES} bytes"
+                    )
+            while chunk := response.read(DOWNLOAD_CHUNK_SIZE):
+                total += len(chunk)
+                if total > MAX_DOWNLOAD_BYTES:
+                    raise ValueError(
+                        f"SciFact download exceeded size limit of {MAX_DOWNLOAD_BYTES} bytes"
+                    )
+                stream.write(chunk)
+                digest.update(chunk)
+        if digest.hexdigest() != SHA256:
             raise ValueError("SciFact checksum mismatch")
         with ZipFile(archive) as source:
             for name in FILES:

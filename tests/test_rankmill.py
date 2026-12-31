@@ -6,9 +6,10 @@ import tempfile
 import unittest
 import warnings
 from pathlib import Path
+from unittest import mock
 
 from rankmill import Index, Recipe
-from rankmill.experiment import compare, metrics, tune
+from rankmill.experiment import compare, engine_id, metrics, tune
 
 
 class RankingTests(unittest.TestCase):
@@ -17,6 +18,20 @@ class RankingTests(unittest.TestCase):
         self.assertEqual(index.search("Red"), ["a", "b"])
         self.assertEqual(index.search("red", Recipe(title=3), k=1), ["b"])
         self.assertEqual(index.search("blue"), [])
+
+    def test_engine_id_changes_when_data_py_changes(self):
+        # data.py decides how rows and judgments are parsed, so a resumed
+        # tune run must see a different engine ID after editing it.
+        real_read = Path.read_bytes
+
+        def fake_read(path):
+            if path.name == "data.py":
+                return b"changed parsing rules"
+            return real_read(path)
+
+        with mock.patch.object(Path, "read_bytes", fake_read):
+            changed = engine_id()
+        self.assertNotEqual(changed, engine_id())
 
     def test_empty_index_search_is_quiet(self):
         # Index is public API: an empty one must not leak numpy
@@ -115,6 +130,15 @@ class RankingTests(unittest.TestCase):
                     index.top(None, Recipe(), k=limit)
         self.assertEqual(index.search("red", k=1), ["a"])
         self.assertEqual(index.search("red", k=2), ["a"])
+
+    def test_metrics_recall_ignores_zero_grade_judgments(self):
+        # d2 was judged and found not relevant: it is not a document the
+        # ranking failed to find, so a perfect ranking has recall 1.0.
+        ndcg, recall = metrics(["d1"], {"d1": 1, "d2": 0})
+        self.assertEqual(ndcg, 1.0)
+        self.assertEqual(recall, 1.0)
+        # All zero grades stay the special case: both scores are 0.
+        self.assertEqual(metrics(["d1"], {"d1": 0, "d2": 0}), (0.0, 0.0))
 
     def test_metrics_use_graded_relevance_at_rank_ten(self):
         labels = {"low": 1, "high": 3}
@@ -220,6 +244,50 @@ class ExperimentTests(unittest.TestCase):
         compare(self.root, self.run)
         self.assertIn("&lt;script&gt;blue", (self.run / "report.html").read_text())
 
+    def test_tune_cli_rejects_unknown_query_id(self):
+        import subprocess
+        import sys
+
+        qrels = self.root / "qrels/train.tsv"
+        qrels.write_text(self.header + "q999\t0\t1\n")
+        result = subprocess.run(
+            [
+                sys.executable, "-m", "rankmill", "tune", str(self.root),
+                "--out", str(self.run), "--trials", "1", "--seed", "42",
+            ],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(str(qrels), result.stderr)
+        self.assertIn("q999", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse((self.run / "run.json").exists())
+        self.assertFalse((self.run / "recipe.json").exists())
+
+    def test_holdout_cli_rejects_unknown_document_id(self):
+        import subprocess
+        import sys
+
+        cli = [sys.executable, "-m", "rankmill"]
+        target = [str(self.root), "--out", str(self.run)]
+        tuned = subprocess.run(
+            [*cli, "tune", *target, "--trials", "1", "--seed", "42"],
+            capture_output=True, text=True,
+        )
+        self.assertEqual(tuned.returncode, 0, tuned.stderr)
+
+        qrels = self.root / "qrels/test.tsv"
+        qrels.write_text(self.header + "1\td999\t1\n")
+        result = subprocess.run(
+            [*cli, "test", *target], capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(str(qrels), result.stderr)
+        self.assertIn("d999", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse((self.run / "test.json").exists())
+        self.assertFalse((self.run / "report.html").exists())
+
     def test_search_limit_option(self):
         import subprocess
         import sys
@@ -308,3 +376,31 @@ class ExperimentTests(unittest.TestCase):
             with self.subTest(field=field):
                 with self.assertRaisesRegex(ValueError, field):
                     Recipe(**{field: 1e308})
+
+    def test_impossible_hours_and_trials_rejected_before_indexing(self):
+        import subprocess
+        import sys
+
+        missing_data = self.root / "does-not-exist"
+        cases = [
+            (["overnight", str(missing_data), "--hours", "0"], "--hours"),
+            (["overnight", str(missing_data), "--hours", "-1"], "--hours"),
+            (["overnight", str(missing_data), "--hours", "nan"], "--hours"),
+            (["overnight", str(missing_data), "--hours", "inf"], "--hours"),
+            (["overnight", str(missing_data), "--hours", "100000"], "--hours"),
+            (["overnight", str(missing_data), "--trials", "0"], "--trials"),
+            (["overnight", str(missing_data), "--trials", "-5"], "--trials"),
+            (["overnight", str(missing_data), "--trials", "10000000"], "--trials"),
+            (["tune", str(missing_data), "--trials", "0"], "--trials"),
+            (["tune", str(missing_data), "--trials", "-5"], "--trials"),
+            (["tune", str(missing_data), "--trials", "10000000"], "--trials"),
+        ]
+        for args, flag in cases:
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    [sys.executable, "-m", "rankmill", *args],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(flag, result.stderr)

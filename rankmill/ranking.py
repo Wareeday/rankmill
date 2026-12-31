@@ -2,6 +2,7 @@
 
 import math
 import re
+import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -45,7 +46,9 @@ class Recipe:
 
 
 def tokens(text):
-    return re.findall(r"\w+", text.casefold())
+    # Compose before case folding so equivalent combining-mark sequences
+    # enter the word matcher in the same form. Preserve original display text.
+    return re.findall(r"\w+", unicodedata.normalize("NFC", text).casefold())
 
 
 def _check_query(text):
