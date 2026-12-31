@@ -15,6 +15,8 @@ from ._night_compat import (
     LEGACY_DEFAULT_ENGINE,
     PRE_DATA_HASH_ENGINE,
     PRE_PROGRESS_ENGINE,
+    PRE_RECALL_FIX_ENGINE,
+    PRE_STREAM_ENGINE,
     PRE_SURROGATE_ENGINE,
     PROGRESS_ENGINE,
     TUNE_FALLBACK_ENGINE,
@@ -106,6 +108,8 @@ def checkpoint(db, folder, seed, *, low_memory=False):
                 saved == {**meta, "engine": PRE_PROGRESS_ENGINE}
                 or saved == {**meta, "engine": PRE_SURROGATE_ENGINE}
                 or saved == {**meta, "engine": PRE_DATA_HASH_ENGINE}
+                or saved == {**meta, "engine": PRE_RECALL_FIX_ENGINE}
+                or saved == {**meta, "engine": PRE_STREAM_ENGINE}
             )
         )
         if saved != meta and not compatible and not same_search:

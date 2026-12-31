@@ -17,4 +17,12 @@ PRE_SURROGATE_ENGINE = "a59b86a6c485a55306ba4e01ad4ee00efe3ff134a26f28a7de116d70
 # data (the checkpoint digest already hashed data.py), so the previous
 # progress engine remains resumable.
 PRE_DATA_HASH_ENGINE = "448812536077cfaf17200da67eccbab456c678e5041a5146b04f5f2a4f41ac34"
-PROGRESS_ENGINE = "2705781baba6d6ab032a1e3d8a6b6a0711c0a25d8a0ae1b28e8294d3b968bc06"
+# The recall denominator now counts only positively graded judgments.
+# nDCG, the search and the trial sequence are unchanged, so checkpoints
+# remain resumable; trials recorded before this change keep the recall
+# definition they were scored with.
+PRE_RECALL_FIX_ENGINE = "2705781baba6d6ab032a1e3d8a6b6a0711c0a25d8a0ae1b28e8294d3b968bc06"
+# Upstream main after the SciFact streaming change (#247), which altered
+# data.py without bumping PROGRESS_ENGINE; trial data is unchanged.
+PRE_STREAM_ENGINE = "a7590ea58b19eaedd01eb0cd6d678bff12eb27615ab6e14877bc8e28c8f80f2d"
+PROGRESS_ENGINE = "7f6cf57ca65a7102707b8b9c5483158e899f7746ef26c115e603e30ce9c71ef1"
