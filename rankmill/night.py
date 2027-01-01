@@ -5,7 +5,8 @@ import json
 import math
 import sqlite3
 from collections import OrderedDict
-from contextlib import closing
+from contextlib import closing, suppress
+from datetime import datetime, timezone
 from pathlib import Path
 from statistics import fmean
 from time import monotonic
@@ -16,9 +17,11 @@ from ._night_compat import (
     PRE_DATA_HASH_ENGINE,
     PRE_PROGRESS_ENGINE,
     PRE_RECALL_FIX_ENGINE,
+    PRE_STATE_ENGINE,
     PRE_STREAM_ENGINE,
     PRE_SURROGATE_ENGINE,
     PROGRESS_ENGINE,
+    STATE_ENGINE,
     TUNE_FALLBACK_ENGINE,
 )
 from .data import check_input_unicode, fingerprint, judgments, read_rows
@@ -112,7 +115,11 @@ def checkpoint(db, folder, seed, *, low_memory=False):
                 or saved == {**meta, "engine": PRE_STREAM_ENGINE}
             )
         )
-        if saved != meta and not compatible and not same_search:
+        same_trials = (
+            meta["engine"] == STATE_ENGINE
+            and saved == {**meta, "engine": PRE_STATE_ENGINE}
+        )
+        if saved != meta and not compatible and not same_search and not same_trials:
             raise ValueError(
                 "dataset, engine or seed changed, or feature cache mode differs; "
                 "use a fresh output directory"
@@ -160,17 +167,17 @@ def genome(row):
 
 
 def evolve(folder, db, run, hours, limit, *, low_memory=False, on_progress=None):
+    rows = run["trials"]
+    leader = max(rows, key=lambda row: row["ndcg"], default=None)
+    if on_progress is not None and leader is not None:
+        on_progress(len(rows), leader)
     docs = read_rows(folder / "corpus.jsonl")
     queries = read_rows(folder / "queries.jsonl")
     labels = judgments(folder / "qrels/train.tsv", docs, queries)
     index = Index(docs)
     features = (BoundedQueryFeatures(index, queries) if low_memory else
                 {q: index.prepare(queries[q]["text"]) for q in labels})
-    rows = run["trials"]
     seen = {genome(row) for row in rows}
-    leader = max(rows, key=lambda row: row["ndcg"], default=None)
-    if on_progress is not None and leader is not None:
-        on_progress(len(rows), leader)
     fallback = remaining(seen)
     end = monotonic() + hours * 3600
     while (limit is None or len(rows) < limit) and (not rows or monotonic() < end):
@@ -223,36 +230,54 @@ def overnight(folder, out, hours, limit, seed, *, low_memory=False, redact_queri
     out.mkdir(exist_ok=True, parents=True)
     if (out / "run.json").exists():
         raise ValueError("use a separate output directory for overnight")
-    def publish_progress(completed, best):
+
+    snapshot = {"completed_trials": 0}
+
+    def write_snapshot(state):
         save(out / "progress.json", {
+            **snapshot,
+            "state": state,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        })
+
+    def publish_progress(completed, best):
+        snapshot.update({
             "completed_trials": completed,
             "best_trial": best["trial"],
             "training_ndcg_at_10": best["ndcg"],
             "training_recall_at_10": best["recall"],
         })
+        write_snapshot("running")
 
     try:
         with closing(sqlite3.connect(out / "night.sqlite", timeout=0)) as db:
             run = checkpoint(db, folder, seed, low_memory=low_memory)
-            leader = evolve(
-                folder, db, run, hours, limit, low_memory=low_memory,
-                on_progress=publish_progress,
-            )
-            run["best"] = leader["recipe"]
-            run["source"] = source(genome(leader))
-            save(out / "history.json", run)
-            temp = out / "best.py.tmp"
-            temp.write_text(run["source"], encoding="utf-8")
-            temp.replace(out / "best.py")
-            print(
-                f"Selected trial {leader['trial']} of {len(run['trials'])}: {out / 'best.py'}"
-            )
-            compare_run(
-                folder,
-                out,
-                run,
-                compile_score(genome(leader)),
-                redact_queries=redact_queries,
-            )
+            try:
+                leader = evolve(
+                    folder, db, run, hours, limit, low_memory=low_memory,
+                    on_progress=publish_progress,
+                )
+                run["best"] = leader["recipe"]
+                run["source"] = source(genome(leader))
+                save(out / "history.json", run)
+                temp = out / "best.py.tmp"
+                temp.write_text(run["source"], encoding="utf-8")
+                temp.replace(out / "best.py")
+                print(
+                    f"Selected trial {leader['trial']} of {len(run['trials'])}: {out / 'best.py'}"
+                )
+                compare_run(
+                    folder,
+                    out,
+                    run,
+                    compile_score(genome(leader)),
+                    redact_queries=redact_queries,
+                )
+                write_snapshot("finished")
+            except (Exception, KeyboardInterrupt):
+                # Keep the original failure if the snapshot cannot be written.
+                with suppress(OSError, ValueError):
+                    write_snapshot("failed")
+                raise
     except sqlite3.Error as error:
         raise ValueError(f"cannot access checkpoint in {out}: {error}") from error

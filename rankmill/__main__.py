@@ -1,5 +1,6 @@
 import argparse
 from dataclasses import fields
+from datetime import datetime, timezone
 from importlib import metadata
 import json
 import math
@@ -11,6 +12,23 @@ from .data import check_input_unicode, download, read_rows
 from .experiment import compare, tune
 from .formulas import CHOICES, compile_score
 from .ranking import Index, Recipe, tokens
+
+
+def _progress_status(data):
+    """Compute age at read time without touching the writer's snapshot."""
+    if not isinstance(data, dict):
+        return data
+    age = None
+    timestamp = data.get("updated_at")
+    if isinstance(timestamp, str):
+        try:
+            updated = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        except ValueError:
+            pass
+        else:
+            if updated.tzinfo is not None:
+                age = max(0, int((datetime.now(timezone.utc) - updated).total_seconds()))
+    return {"state": "unknown", **data, "age_seconds": age}
 
 
 def _format_query(query: str, max_len: int = 120) -> str:
@@ -332,7 +350,7 @@ def main():
                 data = json.loads(snapshot.read_text(encoding="utf-8"))
             except FileNotFoundError:
                 raise ValueError(f"no overnight progress snapshot at {snapshot}") from None
-            print(json.dumps(data, indent=2))
+            print(json.dumps(_progress_status(data), indent=2))
         elif args.command == "tune":
             from .size_check import warn_if_small
             from .split_check import check_split
