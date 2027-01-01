@@ -60,5 +60,40 @@ class ReportTableAccessibilityTests(unittest.TestCase):
         self.assertNotIn("<pre", self._render(True, source))
 
 
+    def test_query_table_states_win_loss_and_tie_in_text(self):
+        run = {
+            "seed": 42,
+            "best": {"k1": 1.2},
+            "trials": [
+                {"trial": 1, "kept": True, "ndcg": 0.6, "recall": 0.9, "seconds": 0.12}
+            ],
+        }
+        summary = {
+            "queries": 3,
+            "wins": 1,
+            "losses": 1,
+            "delta": 0.0,
+            "interval": [-0.1, 0.1],
+            "baseline": {"ndcg": 0.5, "recall": 0.8},
+            "selected": {"ndcg": 0.5, "recall": 0.8},
+        }
+        rows = [
+            {"id": "q_win", "baseline": 0.4, "selected": 0.6},
+            {"id": "q_loss", "baseline": 0.6, "selected": 0.4},
+            {"id": "q_tie", "baseline": 0.5, "selected": 0.5},
+        ]
+        queries = {
+            "q_win": {"text": "better query"},
+            "q_loss": {"text": "worse query"},
+            "q_tie": {"text": "tied query"},
+        }
+        with TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            render(out, run, summary, rows, queries)
+            html = (out / "report.html").read_text(encoding="utf-8")
+        self.assertIn("<td>+0.200 (win)</td>", html)
+        self.assertIn("<td>-0.200 (loss)</td>", html)
+        self.assertIn("<td>+0.000 (tie)</td>", html)
+
 if __name__ == "__main__":
     unittest.main()

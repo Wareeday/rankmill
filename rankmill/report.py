@@ -35,7 +35,7 @@ def render(out, run, summary, rows, queries, *, redact_queries=False):
         delta = row["selected"] - row["baseline"]
         kind = "win" if delta > 0 else "loss" if delta < 0 else "tie"
         query = f"Query #{index}" if redact_queries else escape(queries[row["id"]]["text"])
-        return f"""<tr class="{kind}" data-order="{index}" data-delta="{delta:.12f}"><td dir="auto">{query}</td><td>{row["baseline"]:.3f}</td><td>{row["selected"]:.3f}</td><td>{delta:+.3f}</td></tr>"""
+        return f"""<tr class="{kind}" data-order="{index}" data-delta="{delta:.12f}"><td dir="auto">{query}</td><td>{row["baseline"]:.3f}</td><td>{row["selected"]:.3f}</td><td>{delta:+.3f} ({kind})</td></tr>"""
 
     count = summary["queries"]
     low, high = summary["interval"]
