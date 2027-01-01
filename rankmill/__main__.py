@@ -202,6 +202,14 @@ def _no_match_message(docs: dict, query: str) -> str:
     )
 
 
+def _search_title(doc: dict) -> str:
+    if doc.get("title"):
+        return doc["title"]
+    text = doc["text"]
+    limit = 120
+    return text if len(text) <= limit else text[:limit - 3] + "..."
+
+
 def _search_jsonl(folder: Path, out: Path, query: str, limit: int = 10) -> None:
     docs, matches = _load_search_results(folder, out, query, limit)
     if not matches:
@@ -212,7 +220,7 @@ def _search_jsonl(folder: Path, out: Path, query: str, limit: int = 10) -> None:
         record = {
             "rank": rank,
             "id": key,
-            "title": doc.get("title") or doc["text"][:120],
+            "title": _search_title(doc),
         }
         print(json.dumps(record, ensure_ascii=False))
 
@@ -228,7 +236,7 @@ def _search_text(folder: Path, out: Path, query: str, limit: int = 10) -> None:
         return
     for key in matches:
         doc = docs[key]
-        title = doc.get("title") or doc["text"][:120]
+        title = _search_title(doc)
         print(key.translate(_TEXT_FIELD_ESCAPES), title.translate(_TEXT_FIELD_ESCAPES), sep="\t")
 
 

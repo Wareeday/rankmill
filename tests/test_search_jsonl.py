@@ -149,6 +149,23 @@ class SearchJsonlTests(unittest.TestCase):
             ["doc-notitle", r"espresso\tfallback\tbody"],
         ])
 
+    def test_only_truncated_fallback_titles_get_an_ellipsis(self):
+        text = "cat " + "é" * 116
+        docs = [
+            {"_id": "exact", "text": text},
+            {"_id": "long", "title": "", "text": text + "!"},
+            {"_id": "named", "title": text + "!", "text": "cat"},
+        ]
+        (self.data / "corpus.jsonl").write_text(
+            "".join(json.dumps(doc) + "\n" for doc in docs), encoding="utf-8"
+        )
+        args = ("search", str(self.data), "cat", "--out", str(self.out))
+        expected = {"exact": text, "long": text[:117] + "...", "named": text + "!"}
+        rows = self._run_cli(*args).splitlines()
+        records = [json.loads(line) for line in self._run_cli(*args, "--jsonl").splitlines()]
+        self.assertEqual(dict(row.split("\t") for row in rows), expected)
+        self.assertEqual({r["id"]: r["title"] for r in records}, expected)
+
     def test_text_escapes_separators_in_id_and_title(self):
         doc = {"_id": "a\t1", "title": "Hello\tworld\r\nsecond line", "text": "cat"}
         (self.data / "corpus.jsonl").write_text(json.dumps(doc) + "\n", encoding="utf-8")
