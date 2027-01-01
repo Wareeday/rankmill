@@ -6,7 +6,9 @@ from pathlib import Path
 from .data import MAX_GRADE, _parsed_row
 
 
-def _validate_jsonl(path: Path, problems: list[str]) -> dict[str, dict]:
+def _validate_jsonl(
+    path: Path, problems: list[str], *, title_warnings: list[str] | None = None
+) -> dict[str, dict]:
     rows: dict[str, dict] = {}
     if not path.exists():
         problems.append(f"{path}: missing required dataset file")
@@ -52,9 +54,12 @@ def _validate_jsonl(path: Path, problems: list[str]) -> dict[str, dict]:
         if not isinstance(row["text"], str):
             problems.append(f"{path}:{line} text must be a string")
             continue
-        if not isinstance(row.get("title", ""), str):
+        title = row.get("title", "")
+        if not isinstance(title, str):
             problems.append(f"{path}:{line} title must be a string")
             continue
+        if title_warnings is not None and not title.strip():
+            title_warnings.append(f"{path}:{line} document {key!r} has a blank or missing title")
         rows[key] = row
 
     if not rows:
@@ -144,10 +149,12 @@ def _validate_qrels(
     return positive
 
 
-def validate_dataset(folder: Path) -> tuple[list[str], dict[str, int]]:
-    """Validate corpus, queries, and train/test qrels, returning all problems found."""
+def validate_dataset(
+    folder: Path, *, warnings: list[str] | None = None
+) -> tuple[list[str], dict[str, int]]:
+    """Return validation errors and counts, optionally collecting non-fatal warnings."""
     problems: list[str] = []
-    docs = _validate_jsonl(folder / "corpus.jsonl", problems)
+    docs = _validate_jsonl(folder / "corpus.jsonl", problems, title_warnings=warnings)
     queries = _validate_jsonl(folder / "queries.jsonl", problems)
     train_pos = _validate_qrels(folder / "qrels/train.tsv", docs, queries, problems)
     test_pos = _validate_qrels(folder / "qrels/test.tsv", docs, queries, problems)
