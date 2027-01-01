@@ -26,3 +26,7 @@ PRE_RECALL_FIX_ENGINE = "2705781baba6d6ab032a1e3d8a6b6a0711c0a25d8a0ae1b28e8294d
 # data.py without bumping PROGRESS_ENGINE; trial data is unchanged.
 PRE_STREAM_ENGINE = "a7590ea58b19eaedd01eb0cd6d678bff12eb27615ab6e14877bc8e28c8f80f2d"
 PROGRESS_ENGINE = "7f6cf57ca65a7102707b8b9c5483158e899f7746ef26c115e603e30ce9c71ef1"
+
+# Adding time and state to progress.json does not change the search or trial data.
+PRE_STATE_ENGINE = "c85a5e9ae1ab93557726b8ed92ee757dcb1690c79aa4479297dfaf015b95be23"
+STATE_ENGINE = "7b0c0f924088fa7bec7b917bccb81d491e146b5f42db9955b18a14108f607d0a"
