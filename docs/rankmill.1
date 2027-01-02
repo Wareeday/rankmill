@@ -1,0 +1,177 @@
+.TH RANKMILL 1 "December 25, 2026" "rankmill" "User Commands"
+.SH NAME
+rankmill \- tune a lexical ranker on local relevance judgments
+.SH SYNOPSIS
+.B rankmill
+.RI [ options "] " command " [command-options]"
+.SH DESCRIPTION
+.B rankmill
+searches for a ranking formula on training queries and compares the
+selected formula with BM25 on held-out queries.
+Experiments, searches and comparisons run locally on a CPU.
+Only fetching SciFact requires network access.
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show help and exit.
+Each subcommand also accepts these flags.
+.TP
+.B \-\-version
+Print the installed package version and exit.
+.SH COMMANDS
+.SS fetch
+.B rankmill fetch
+.RI [ DATA ]
+.PP
+Download the SciFact dataset from BEIR.
+The destination defaults to
+.IR scifact .
+.SS overnight
+.B rankmill overnight
+.I DATA
+.RI [ options ]
+.PP
+Evolve scoring functions, export the best scorer and evaluate it.
+Resume a compatible run from its checkpoint.
+.TP
+.BI \-\-out " DIR"
+Run output directory (default:
+.IR runs/night ).
+.TP
+.BI \-\-hours " N"
+Search time budget per invocation, in hours (default: 8).
+The timer starts after indexing; the current trial and final evaluation
+can finish after the deadline.
+.TP
+.BI \-\-trials " N"
+Cap the total number of trials, including previous runs.
+Without this flag, stop when the time budget or formula space is exhausted.
+.TP
+.BI \-\-seed " N"
+Random seed (default: 42).
+.TP
+.B \-\-low\-memory
+Bound the training-query feature cache,
+at the cost of potentially slower trials.
+.TP
+.B \-\-redact\-queries
+Use opaque row numbers instead of query text and IDs in the HTML report,
+and omit scorer settings and source code from that report.
+This does not redact the input dataset or
+.IR test.json .
+.SS progress
+.B rankmill progress
+.RI [ options ]
+.PP
+Print the latest overnight progress snapshot as JSON.
+The snapshot is updated as trials complete; reading it does not open the
+trial database.
+.TP
+.BI \-\-out " DIR"
+Overnight run directory (default:
+.IR runs/night ).
+.SS tune
+.B rankmill tune
+.I DATA
+.RI [ options ]
+.PP
+Optimize ranking parameters for training nDCG@10.
+Resume to the requested total number of trials
+when the existing run is compatible.
+.TP
+.BI \-\-out " DIR"
+Run output directory (default:
+.IR runs/default ).
+.TP
+.BI \-\-trials " N"
+Total trial cap (default: 32).
+.TP
+.BI \-\-seed " N"
+Random seed (default: 42).
+.TP
+.B \-\-min\-baseline\-recall
+Only select recipes with training recall at least BM25's.
+.SS test
+.B rankmill test
+.I DATA
+.RI [ options ]
+.PP
+Evaluate a saved scorer on held-out queries and write comparison results
+to the run directory.
+.TP
+.BI \-\-out " DIR"
+Run directory (default:
+.IR runs/default ).
+.TP
+.B \-\-redact\-queries
+Use opaque row numbers instead of query text and IDs in the HTML report,
+and omit scorer settings and source code from that report.
+The input dataset and JSON results are unchanged.
+.SS search
+.B rankmill search
+.I DATA QUERY
+.RI [ options ]
+.PP
+Search the collection with a saved recipe or scoring function.
+Quote multiword queries in the shell.
+.TP
+.BI \-\-out " DIR"
+Directory containing the selected result (default:
+.IR runs/default ).
+.TP
+.B \-\-jsonl
+Emit one JSON object per result with rank, id and title.
+No-match diagnostics go to standard error in this mode.
+.TP
+.BI \-\-limit " N"
+Print at most N results (positive integer; default: 10).
+.SS compare
+.B rankmill compare
+.I BASELINE CANDIDATE
+.PP
+Print a paired offline comparison of two saved
+.I test.json
+files as JSON.
+Both runs must use the same held-out queries and judgments.
+.SS validate
+.B rankmill validate
+.I DATA
+.PP
+Check the dataset's documents, queries and relevance judgments, reporting
+problems together. Exit status is 1 if problems are found.
+.SH FILES
+.I DATA
+is a dataset directory containing
+.IR corpus.jsonl ,
+.IR queries.jsonl ,
+.I qrels/train.tsv
+and
+.IR qrels/test.tsv .
+Use distinct training and test query IDs.
+.PP
+An overnight run stores checkpoints in
+.I night.sqlite
+and writes
+.IR progress.json ,
+.I history.json
+and
+.IR best.py .
+Parameter-only tuning writes
+.IR recipe.json .
+Held-out evaluation writes
+.I test.json
+and
+.IR report.html .
+Use separate run directories for parallel experiments or changes to the
+seed, dataset or scoring engine.
+Reports can contain query text; inspect them before sharing.
+.SH EXAMPLES
+From a source checkout, use the bundled fictional dataset without
+downloading SciFact:
+.PP
+.nf
+rankmill validate examples/tiny-offline
+rankmill overnight examples/tiny-offline \-\-trials 4 \-\-out runs/tiny
+rankmill progress \-\-out runs/tiny
+rankmill search examples/tiny-offline "bicycle" \-\-out runs/tiny \-\-jsonl
+.fi
